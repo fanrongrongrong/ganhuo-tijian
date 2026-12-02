@@ -260,3 +260,13 @@ body.author-mode .dev-switch, body.author-mode .dev-lead, body.author-mode #cmp-
 .share-from { margin: 0 32px 10px 0; font-size: 13.5px; line-height: 1.7; color: var(--t2); }
 .share-from.warn { color: var(--orange); }
 .share-acts { flex-wrap: wrap; }
+
+/* 先猜后看：体检进行中点一格猜答案 */
+.cell .gtag { display: none; position: absolute; left: 8px; top: 8px; font-size: 11.5px; font-weight: 600; line-height: 18px; padding: 0 7px; border-radius: 9px; background: var(--blue); color: #fff; }
+.cell.guessed .gtag { display: inline-block; }
+.matrix.pending .cell.guessable { cursor: pointer; }
+.matrix.pending .cell.guessable:hover, .matrix.pending .cell.guessable:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; animation: none; }
+.matrix .cell.guessed { outline: 2px dashed var(--blue); outline-offset: 1px; animation: none; }
+.matrix.result .cell.guessed.on { outline-style: solid; }
+.guess-res { margin-bottom: 6px; padding: 8px 10px; border-radius: 8px; background: var(--fill); color: var(--t1); font-size: 14px; line-height: 1.6; }
+.guess-res.ok { background: rgba(26, 163, 122, .12); }

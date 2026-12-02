@@ -193,8 +193,9 @@
       for (const row of ROWS) {
         box.append(h("span", { class: "rh", role: "rowheader", text: row === "平静" ? "语气平静/中性" : "语气激动" }));
         for (const col of COLS) {
-          const key = row + "|" + col, isOn = on && on[0] === row && on[1] === col;
-          box.append(h("div", { class: "cell" + cellClass(row, col) + (isOn ? " on" : ""), role: "cell", "aria-current": isOn ? "true" : null },
+          const key = row + "|" + col, isOn = on && on[0] === row && on[1] === col, can = state === "pending";
+          box.append(h("div", { class: "cell" + cellClass(row, col) + (isOn ? " on" : "") + (can ? " guessable" : "") + (S.guess === key ? " guessed" : ""), role: can ? "button" : "cell", tabindex: can ? "0" : null, "aria-label": can ? "猜这篇落在「" + CELLS[key][0] + "」" : null, "aria-current": isOn ? "true" : null, "data-key": key, onclick: can ? () => guess(key) : null, onkeydown: can ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); guess(key); } } : null },
+            h("span", { class: "gtag", text: "你猜" }),
             key === "平静|偏颇" && h("span", { class: "badge", text: "最需警惕" }), key === "平静|偏颇" && h("img", { class: "ks-cell", src: "/img/ks-warn.webp", alt: "" }),
             h("span", { class: "t", text: CELLS[key][0] }), h("span", { class: "d", text: CELLS[key][1] }), h("span", { class: "here", text: "这篇在这里" })));
         }
@@ -202,9 +203,10 @@
     }
     const note = $("matrix-note"); note.textContent = ""; note.className = "matrix-note";
     if (state === "idle") { $("matrix-sub").textContent = "语气和论证是两回事，要分开看"; note.textContent = "右上角那一格最容易骗过人：写得越冷静，越容易被当成有道理。"; }
-    else if (state === "pending") { $("matrix-sub").textContent = "正在判断这篇落在哪一格…"; note.textContent = "要先看完每一句，语气和论证放在最后才下判断。"; }
+    else if (state === "pending") { $("matrix-sub").textContent = "正在判断这篇落在哪一格…"; note.textContent = S.guess ? "你猜的是「" + CELLS[S.guess][0] + "」。要先看完每一句，揭晓时对答案。" : "先猜猜看：你觉得这篇会落在哪一格？点一格，揭晓时对答案。"; }
     else {
       const warn = on[0] === "平静" && on[1] === "偏颇", joke = on[1] === "不评";
+      if (S.guess) note.append(guessResult(S.guess, on));
       $("matrix-sub").textContent = "语气" + r.tone + " · " + (joke ? "玩笑，不评档" : "论证" + on[1]);
       if (joke) note.append("这篇是调侃玩笑，不按严肃论证评档。");
       if (warn) { note.className = "matrix-note alert-note"; note.append("语气平静，但论证偏颇：别因为写得冷静就当成理性。"); if (r.tone_note) note.append(h("small", { text: r.tone_note })); }
@@ -226,6 +228,26 @@
     }
   }
   // 揭晓：亮点绕方格转一圈再落到结果那一格，让“最后才下判断”有个着落
+  // 先猜后看：体检进行中点一格猜答案，揭晓时对一下。猜对几次只记在这个浏览器里
+  function guess(key) {
+    if (S.phase !== "running") return;
+    S.guess = key;
+    $("matrix").querySelectorAll(".cell").forEach((c) => c.classList.toggle("guessed", c.dataset.key === key));
+    $("matrix-note").textContent = "你猜的是「" + CELLS[key][0] + "」。要先看完每一句，揭晓时对答案。";
+  }
+  function guessResult(g, on) {
+    const [gr, gc] = g.split("|"), right = gr === on[0] && gc === on[1];
+    if (!S.guessDone) { S.guessDone = true; const st = LS.get("ck:guess") || { n: 0, ok: 0 }; st.n++; if (right) st.ok++; LS.set("ck:guess", st); }
+    const st = LS.get("ck:guess") || { n: 1, ok: right ? 1 : 0 }, tally = st.n > 1 ? "（你一共猜了 " + st.n + " 次，猜对 " + st.ok + " 次）" : "";
+    let say;
+    if (on[1] === "不评") say = "这篇是玩笑或段子，不评论证档位，这次不算。";
+    else if (right) say = "猜对了！" + (gr === "平静" && gc === "偏颇" ? "你没被冷静的语气骗到。" : "");
+    else if (gr === "平静" && gc === "扎实" && on[0] === "平静" && on[1] === "偏颇") say = "你猜「冷静而有理」，实际是「看似理性」：写得冷静，确实最容易被当成有道理。";
+    else if (gr === on[0]) say = "语气你看对了，论证没有：你猜「" + CELLS[g][0] + "」，实际是「" + CELLS[on.join("|")][0] + "」。看看下面标出来的句子。";
+    else if (gc === on[1]) say = "论证你看对了，语气不一样：你猜「" + CELLS[g][0] + "」，实际是「" + CELLS[on.join("|")][0] + "」。";
+    else say = "你猜「" + CELLS[g][0] + "」，实际是「" + CELLS[on.join("|")][0] + "」。";
+    return h("div", { class: "guess-res" + (right ? " ok" : "") }, say + (on[1] === "不评" ? "" : tally));
+  }
   function reveal() {
     const cells = [...$("matrix").querySelectorAll(".cell")];
     if (reduced() || cells.length !== 6 || cellOf(S.cur)[1] === "不评") return buildMatrix("result", S.cur);
@@ -912,7 +934,7 @@
 
   // ---------- 主流程 ----------
   function resetReport() {
-    S.authorRun = false;
+    S.authorRun = false; S.guess = null; S.guessDone = false;
     S.sents = []; S.sentEls = []; S.report = null; S.cur = null; S.lists = {}; S.marks = new Map(); S.vSig = null; S.vRef = {}; S.revealed = false; S.legendSig = ""; S.only = ""; S.kindsSig = null; S.stripEls = []; S.lastN = 0; S.consensus = ""; S.sampleNow = null;
     if (S.player) S.player.clear();
     ["strengths", "flags", "flags-mid", "ads", "claims", "steps", "retone-out", "verdict", "legend", "text-body", "strip", "flag-kinds"].forEach((id) => { $(id).textContent = ""; });
@@ -947,7 +969,7 @@
         S.tip = "一般半分钟到一分半"; setStep(2, "正在读全文…"); setBar(0.15);
       }
       const tkey = await textKey(text, question), known = loadReport(LS.get("ck:t:" + tkey) || "");
-      if (known) { player.clear(); showReport({ ...known, cached: true, local: true }); return; }
+      if (known) { player.clear(); showReport({ ...known, cached: true, local: true }); if (from) sendBack(known, from.u); return; }
       const onEv = (ev, data) => {
         if (ev === "meta") { if (S.sentEls.length) return; buildText(data.sents); window.CTScan && CTScan.begin(data.sents); paint({ result: emptyResult(data.sents.length), keys: [], labelsDone: 0 }, false); }
         else if (ev === "think") { setStep(2, "正在逐句分析，通常半分钟到一分半…"); }
@@ -962,7 +984,7 @@
       }
       await player.drain();
       if (S.phase !== "running") return;
-      showReport(final); saveReport(final, tkey);
+      showReport(final); saveReport(final, tkey); if (from) sendBack(final, from.u);
     } catch (e) {
       player.clear(); setPhase("idle");
       if (e.name !== "AbortError") showError(e);
@@ -1482,7 +1504,68 @@
   $("tour-next").addEventListener("click", () => { const step = TOUR[S.tour]; if (step && step.after) step.after(); tourShow(S.tour + 1); });
   window.addEventListener("resize", () => { if (S.tour != null) tourPlace(); });
   // 书签：在知乎页面里运行，直接读页面上已经显示的正文（或你选中的文字），带到这里体检。不经过任何抓取。
-  const BM = "(function(){var d=document,s=String(window.getSelection()||'').trim(),q=function(c){var e=d.querySelector(c);return e?e.innerText.trim():''};var t=s.length>40?s:(q('.QuestionAnswer-content .RichContent-inner')||q('.AnswerCard .RichContent-inner')||q('.Post-RichTextContainer')||q('.Post-RichText')||q('.RichContent-inner'));if(!t||t.length<20){alert('没找到正文。先用鼠标选中要体检的文字，再点一次这个书签。');return}var n=q('.QuestionHeader-title')||q('.Post-Title')||d.title;window.open('ORIGIN/#bm='+encodeURIComponent(JSON.stringify({t:t.slice(0,6500),q:String(n||'').slice(0,100),u:location.href.split('#')[0].split('?')[0]})))})()";
+  // 体检完，结果页用 postMessage 把结论传回知乎那一页（只接受本站发来的消息），书签在原文上就地标出问题句和写得好的句子，
+  // 右上角放一张结论小卡片。整段函数转成字符串装进书签里，所以函数里不能用外面的变量。
+  function bookmarklet(O) {
+    var d = document, s = String(window.getSelection() || "").trim(), f = function (c) { return d.querySelector(c); };
+    var el = f(".QuestionAnswer-content .RichContent-inner") || f(".AnswerCard .RichContent-inner") || f(".Post-RichTextContainer") || f(".Post-RichText") || f(".RichContent-inner");
+    var t = s.length > 40 ? s : (el ? el.innerText.trim() : "");
+    if (!t || t.length < 20) { alert("没找到正文。先用鼠标选中要体检的文字，再点一次这个书签。"); return; }
+    var hn = f(".QuestionHeader-title") || f(".Post-Title"), n = hn ? hn.innerText.trim() : d.title;
+    var w = window.open(O + "/#bm=" + encodeURIComponent(JSON.stringify({ t: t.slice(0, 6500), q: String(n || "").slice(0, 100), u: location.href.split("#")[0].split("?")[0] })));
+    var root = el || d.body, css = function (e, o) { for (var k in o) e.style[k] = o[k]; return e; }, mk = function (tag, o, txt) { var e = css(d.createElement(tag), o || {}); if (txt != null) e.textContent = txt; return e; };
+    function clear() { var c = d.getElementById("ganhuo-card"); if (c) c.remove(); d.querySelectorAll("mark[data-ganhuo]").forEach(function (m) { m.replaceWith(d.createTextNode(m.textContent)); }); root.normalize(); }
+    function find(q) {
+      var lens = [q.length, 30, 20, 12];
+      for (var i = 0; i < lens.length; i++) {
+        var p = q.slice(0, lens[i]); if (p.length < 6) continue;
+        var tw = d.createTreeWalker(root, NodeFilter.SHOW_TEXT), nd;
+        while ((nd = tw.nextNode())) { var at = nd.nodeValue.indexOf(p); if (at >= 0 && !(nd.parentNode && nd.parentNode.closest && nd.parentNode.closest("mark[data-ganhuo]"))) { var r = d.createRange(); r.setStart(nd, at); r.setEnd(nd, at + p.length); return r; } }
+      }
+      return null;
+    }
+    function show(x) {
+      clear();
+      var card = mk("div", { position: "fixed", top: "72px", right: "20px", width: "300px", maxHeight: "70vh", overflow: "auto", zIndex: "2147483647", background: "#fff", color: "#1a1a1a", borderRadius: "12px", boxShadow: "0 8px 28px rgba(0,0,0,.18)", padding: "14px 16px", font: "14px/1.6 -apple-system,'PingFang SC',sans-serif" });
+      card.id = "ganhuo-card";
+      var head = mk("div", { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" });
+      head.append(mk("b", { color: "#1772f6", fontSize: "15px" }, "干货体检"));
+      var x0 = mk("button", { border: "0", background: "none", fontSize: "18px", cursor: "pointer", color: "#8590a6" }, "×"); x0.onclick = clear; head.append(x0);
+      card.append(head, mk("div", { fontSize: "12px", color: "#8590a6" }, "整篇落在"), mk("div", { fontSize: "22px", fontWeight: "700", color: x.col }, x.name), mk("div", { color: "#444", marginBottom: "6px" }, x.say));
+      if (x.verdict) card.append(mk("div", { margin: "4px 0 8px", color: "#444" }, x.verdict + (x.reason ? "：" + x.reason : "")));
+      var hit = 0;
+      x.items.forEach(function (it) {
+        var r = find(it.q); if (!r) return; hit++;
+        var m = css(d.createElement("mark"), { background: it.c + "33", borderBottom: "2px solid " + it.c, color: "inherit", padding: "0 1px", borderRadius: "2px", cursor: "help" });
+        m.setAttribute("data-ganhuo", "1"); m.title = it.k + "：" + it.tip;
+        try { r.surroundContents(m); } catch (e) { return; }
+        var row = mk("div", { borderLeft: "3px solid " + it.c, padding: "2px 0 2px 8px", margin: "6px 0", cursor: "pointer" });
+        row.append(mk("div", { fontSize: "12px", fontWeight: "600", color: it.c }, it.k), mk("div", { fontSize: "13px", color: "#333" }, "“" + it.q.slice(0, 30) + (it.q.length > 30 ? "…" : "") + "”"), mk("div", { fontSize: "12.5px", color: "#646464" }, it.tip));
+        row.onclick = function () { m.scrollIntoView({ block: "center", behavior: "smooth" }); css(m, { outline: "2px solid " + it.c }); setTimeout(function () { m.style.outline = ""; }, 1200); };
+        card.append(row);
+      });
+      if (!hit) card.append(mk("div", { fontSize: "12.5px", color: "#8590a6" }, "在这一页没找到对应的句子，详细结果看体检页。"));
+      var go = mk("a", { display: "block", marginTop: "8px", color: "#1772f6", cursor: "pointer", fontSize: "13px" }, "看完整报告 ›"); go.onclick = function () { if (w && !w.closed) w.focus(); else window.open(x.link); };
+      card.append(go, mk("div", { fontSize: "11.5px", color: "#a0a6b1", marginTop: "6px" }, "AI 体检可能出错，标注只在你自己的浏览器里，别人看不到。"));
+      d.body.append(card);
+    }
+    if (window.__ganhuo) window.removeEventListener("message", window.__ganhuo);
+    window.__ganhuo = function (e) { if (e.origin === O && e.data && e.data.type === "ganhuo") show(e.data); };
+    window.addEventListener("message", window.__ganhuo);
+  }
+  const BM = "(" + bookmarklet.toString().replace(/\n\s*/g, " ") + ")(" + JSON.stringify(location.origin) + ")";
+  // 体检完把结论传回打开书签的那一页知乎（只发给知乎的域名）
+  const MARK_COL = { 偏颇: "#e0453a", 扎实: "#10875f", 一般: "#b8650a", 不评: "#8590a6" };
+  function sendBack(d, u) {
+    try {
+      if (!window.opener || !u || !d || !d.result) return;
+      const r = d.result, cell = cellOf(r), sents = d.sents || [], key = cell.join("|");
+      const flags = (r.flags || []).filter((f) => f.confidence !== "中").map((f) => ({ q: String(f.quote || sents[f.i - 1] || ""), k: f.kind, tip: f.note, c: "#e8590c" }));
+      const good = (r.strengths || []).map((s) => ({ q: String(sents[s.i - 1] || "").replace(/[。！？!?…]+$/, ""), k: "写得好", tip: s.note, c: "#10875f" }));
+      window.opener.postMessage({ type: "ganhuo", name: cell[1] === "不评" ? "玩笑，不评档" : CELLS[key][0], say: cell[1] === "不评" ? "这篇是玩笑或段子，不评论证" : CELLS[key][1], col: MARK_COL[cell[1]] || MARK_COL.一般, verdict: VERDICT[r.verdict] ? VERDICT[r.verdict][0] : "", reason: r.verdict_reason || "", items: flags.concat(good).filter((x) => x.q.length >= 6).slice(0, 8), link: location.href }, new URL(u).origin);
+      toast("结论已经标回知乎那一页了，切回去就能看到");
+    } catch (e) {}
+  }
   $("bm").href = "javascript:" + encodeURIComponent(BM.replace("ORIGIN", location.origin));
   $("bm").addEventListener("click", (e) => { e.preventDefault(); toast("别点它：按住，拖到浏览器顶部的收藏栏"); });
   // 拖不上去时的另一条路：下载一个书签文件，用浏览器的“导入书签”装进去
@@ -1504,7 +1587,7 @@
   const bmClone = () => h("a", { class: "bm", href: $("bm").href, draggable: "true", onclick: (e) => { e.preventDefault(); toast("别点它：按住，拖到浏览器顶部的收藏栏"); } }, icon("bolt"), "体检这篇");
   const GUIDE = {
     pc: [
-      { t: "第 1 步：让浏览器显示收藏栏", b: () => [h("p", {}, "Mac 按 ", kbd("⌘"), " ", kbd("Shift"), " ", kbd("B"), "，Windows 按 ", kbd("Ctrl"), " ", kbd("Shift"), " ", kbd("B"), "。地址栏下面多出一行，就是收藏栏。已经有了就直接下一步。")] },
+      { t: "第 1 步：让浏览器显示收藏栏", b: () => [h("p", {}, "Mac 同时按 ", kbd("⌘ command"), " ", kbd("⇧ shift"), " ", kbd("B"), "（Safari 和 Chrome 都是），Windows 按 ", kbd("Ctrl"), " ", kbd("Shift"), " ", kbd("B"), "。地址栏下面多出一行，就是收藏栏。已经有了就直接下一步。")] },
       { t: "第 2 步：把「体检这篇」拖进收藏栏", b: () => [h("div", { class: "guide-bm" }, bmClone(), h("span", { text: "← 按住它，拖到收藏栏上松手" })), h("p", { class: "guide-sub" }, "拖不上去？", h("button", { class: "linkish", type: "button", onclick: () => $("bm-file").click() }, "下载书签文件"), "，再用浏览器的“导入书签”装进去。")] },
       { t: "第 3 步：在知乎点一下就体检", b: () => [h("p", { text: "打开任意一篇知乎回答，点收藏栏里的“体检这篇”，会自动打开这里开始体检。先选中一段文字再点，就只体检选中的那段。" })], end: [["打开知乎试试", "zhihu"], ["先看个示例", "sample"]] }
     ],

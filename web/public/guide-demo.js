@@ -38,7 +38,7 @@ window.GuideDemo = (() => {
 
   // ---------- 电脑版：收藏栏 → 拖书签 → 在知乎点书签 ----------
   const PC_CH = [[0, 4.5], [4.5, 10.5], [10.5, 21]];
-  const PC_CAP = ["第 1 步：按 ⌘ Shift B（Windows 按 Ctrl Shift B），让浏览器的收藏栏出现", "第 2 步：按住「体检这篇」，拖到收藏栏上松手", "第 3 步：在知乎打开任意回答，点收藏栏里的「体检这篇」"];
+  const PC_CAP = ["第 1 步：同时按 ⌘ command + ⇧ shift + B（Windows 按 Ctrl Shift B），让浏览器的收藏栏出现", "第 2 步：按住「体检这篇」，拖到收藏栏上松手", "第 3 步：在知乎打开任意回答，点收藏栏里的「体检这篇」"];
   function buildPC(stage) {
     stage.style.width = "640px"; stage.style.height = "400px";
     const win = add(stage, "gd-win");
@@ -64,7 +64,7 @@ window.GuideDemo = (() => {
     // 体检结果
     const res = add(page, "gd-res");
     const ct = buildCT(res, 380, 236, false); res.firstChild.style.left = "130px"; res.firstChild.style.top = "8px";
-    const keys = add(stage, "gd-keys"); const kk = ["⌘", "Shift", "B"].map((k) => add(keys, "gd-key", k));
+    const keys = add(stage, "gd-keys"); const kk = ["⌘", "⇧", "B"].map((k) => add(keys, "gd-key", k));
     const ghost = add(stage, "gd-ghost", "⚡ 体检这篇");
     const cur = cursorEl(stage), ripple = add(stage, "gd-ripple");
     const cap = add(stage, "gd-cap");
