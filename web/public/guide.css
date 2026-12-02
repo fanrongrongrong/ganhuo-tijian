@@ -238,3 +238,20 @@ body.mc-on #main > :not(#compare) { display: none !important; }
 .mc-st .linkish { margin-left: 6px; }
 .hist-clear { margin-left: 8px; font-size: 12px; }
 #text-body .s:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 3px; }
+
+/* 答主发表前自查：同一套判断，只换呈现方式 */
+#author-open { display: flex; margin-top: 8px; }
+.author-lead { margin-bottom: 14px; padding: 12px 14px; border-radius: 8px; background: var(--fill); }
+.author-lead .lead-t { margin: 0 0 6px; }
+.author-lead .linkish { font-size: 13px; text-decoration: none; }
+body.author-mode .dev-switch, body.author-mode .dev-lead, body.author-mode #cmp-open, body.author-mode #author-open, body.author-mode #samples { display: none !important; }
+.au h4 { font-size: 15px; font-weight: 600; color: var(--t1); margin: 16px 0 6px; }
+.au h4 small { font-size: 13px; font-weight: 400; color: var(--t4); margin-left: 6px; }
+.au ol { padding-left: 1.3em; margin: 0; display: grid; gap: 10px; }
+.au li { font-size: 14.5px; line-height: 1.75; color: var(--t2); }
+.au li::marker { color: var(--t4); }
+.au .au-at { text-decoration: none; font-weight: 600; margin-right: 4px; }
+.au .au-fix { display: block; color: var(--t1); }
+.au .au-fix i { font-style: normal; color: var(--green); font-weight: 600; }
+.au .au-none { font-size: 14px; color: var(--t3); }
+.au-again { margin-top: 16px; }

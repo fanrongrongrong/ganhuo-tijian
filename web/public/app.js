@@ -535,7 +535,7 @@
     const sig = [show ? r.verdict : "", show && r.caution ? 1 : 0, final ? 1 : 0, demo || ""].join("|");
     if (sig !== S.vSig) {
       S.vSig = sig; v.textContent = ""; S.vRef = {};
-      if (show) {
+      if (show && !S.authorRun) {
         const [label, cls, ic] = VERDICT[r.verdict] || VERDICT["收藏"];
         v.append(h("div", { class: "k", text: "体检结论" }),
           h("div", { class: "tagline" }, h("span", { class: "vtag " + cls }, icon(ic), label),
@@ -543,9 +543,10 @@
             demo && h("span", { class: "pill demo", text: demo === "replay" ? "演示：回放保存的真实结果" : "演示：假数据，别当真" })),
           S.vRef.reason = h("p", { class: "reason" }));
       }
+      if (S.authorRun) v.append(h("div", { class: "k", text: "答主发表前自查" }));
       S.vRef.sumText = h("span"); S.vRef.sum = h("p", { class: "sum" }, h("i", { text: "这篇在讲：" }), S.vRef.sumText);
       v.append(S.vRef.sum);
-      if (final) put(v, kanshan(r), composition(r), factsRow(S.report && S.report.facts, r), metaLine());
+      if (final) put(v, S.authorRun ? authorList(r) : kanshan(r), composition(r), factsRow(S.report && S.report.facts, r), metaLine());
     }
     if (S.vRef.reason) { S.vRef.reason.textContent = started("verdict_reason") ? r.verdict_reason : ""; S.vRef.reason.hidden = !S.vRef.reason.textContent; S.vRef.reason.classList.toggle("typing", !final && last === "verdict_reason"); }
     S.vRef.sumText.textContent = r.summary || ""; S.vRef.sum.hidden = !(started("summary") && r.summary); S.vRef.sum.classList.toggle("typing", !final && last === "summary");
@@ -558,6 +559,28 @@
       : r.reasoning === "不评" ? ["sway", "这篇是玩笑或段子，不评论证。"]
       : ["meh", "有可取的地方，但个别结论说得太满。"];
     return h("div", { class: "ks-say" }, h("img", { src: "/img/ks-" + img + ".webp", alt: "", width: 96, height: 96 }), h("p", {}, h("b", { text: "刘看山：" }), say));
+  }
+
+  // 答主发表前自查：判断和读者模式完全一样（同一套规则、判三次取共识），只是把结果整理成“发之前改什么”
+  function authorList(r) {
+    const at = (i) => () => { const el = S.sentEls[i - 1]; if (el) { go(el); flash(el); } };
+    const nth = (i) => h("button", { class: "linkish au-at", type: "button", onclick: at(i), text: "第 " + i + " 句" });
+    const cut = (t) => String(t || "").replace(/[。.；;，,\s]+$/, "");
+    const [img, say] = r.reasoning === "偏颇" ? ["warn", r.tone === "激动" ? "语气偏冲，论据也没跟上：读者可能先被情绪劝退，再挑出说太满的地方。先改下面这几句。" : "语气很稳，但有几处结论超出了论据，较真的读者会挑出来。先改下面这几句。"]
+      : r.reasoning === "扎实" ? ["good", r.tone === "激动" ? "论据撑得住结论，可以发了。语气有点冲，介意的话缓一缓，不影响论证。" : "论据撑得住结论，可以发了。"]
+      : r.reasoning === "不评" ? ["sway", "这篇是玩笑或段子，不按严肃论证评。"]
+      : ["meh", "整体站得住，个别地方说得太满，改掉就更稳。"];
+    const hi = (r.flags || []).filter((f) => f.confidence !== "中"), mid = (r.flags || []).filter((f) => f.confidence === "中");
+    const flagLi = (f) => h("li", {}, nth(f.i), "“" + cut(f.quote) + "”：" + cut(f.note) + "。", f.fix && h("span", { class: "au-fix" }, h("i", { text: "怎么补：" }), cut(f.fix) + "。"));
+    const box = h("div", { class: "au" }, h("div", { class: "ks-say" }, h("img", { src: "/img/ks-" + img + ".webp", alt: "", width: 96, height: 96 }), h("p", {}, h("b", { text: "刘看山：" }), say)));
+    put(box, h("h4", {}, r.reasoning === "扎实" ? "还可以更稳" : "先改这几句", h("small", { text: hi.length ? "三次判断里至少两次都指出" : "" })),
+      hi.length ? h("ol", {}, hi.map(flagLi)) : h("p", { class: "au-none", text: "没有把握高的论证问题。" }));
+    if (mid.length) put(box, h("h4", {}, "可以再看看", h("small", { text: "只有一次判断指出，把握一般" })), h("ol", {}, mid.map(flagLi)));
+    if ((r.claims || []).length) put(box, h("h4", {}, "发之前自己核一下", h("small", { text: "工具不判断事实对不对" })),
+      h("ol", {}, r.claims.map((c) => h("li", {}, nth(c.i), "“" + cut(c.text) + "”", c.check && h("span", { class: "au-fix" }, h("i", { text: "查什么：" }), cut(c.check) + "。")))));
+    if ((r.strengths || []).length) put(box, h("h4", {}, "这些写得好，保留"), h("ol", {}, r.strengths.map((s) => h("li", {}, nth(s.i), "：" + cut(s.note) + "。"))));
+    put(box, h("button", { class: "btn tint au-again", type: "button", onclick: () => { const t = S.authorText || (S.report && Array.isArray(S.report.sents) ? S.report.sents.join("") : ""); reset(); if (t) { $("src").value = t; detect(); } $("src").focus(); } }, icon("redo"), "改完再测一次"));
+    return box;
   }
 
   // 数得出来的指标：不靠模型，同一段文字永远是同样的数。点一下在原文里标出是哪几句。
@@ -876,6 +899,7 @@
 
   // ---------- 主流程 ----------
   function resetReport() {
+    S.authorRun = false;
     S.sents = []; S.sentEls = []; S.report = null; S.cur = null; S.lists = {}; S.marks = new Map(); S.vSig = null; S.vRef = {}; S.revealed = false; S.legendSig = ""; S.only = ""; S.kindsSig = null; S.stripEls = []; S.lastN = 0; S.consensus = ""; S.sampleNow = null;
     if (S.player) S.player.clear();
     ["strengths", "flags", "flags-mid", "ads", "claims", "steps", "retone-out", "verdict", "legend", "text-body", "strip", "flag-kinds"].forEach((id) => { $(id).textContent = ""; });
@@ -890,6 +914,7 @@
     if (d.mode === "badurl") return showError({ message: "只支持知乎的链接", hint: "其他网站的内容，请把正文复制过来直接粘贴。" });
     if (d.mode === "nofetch") return showError({ message: "这个站点暂时不能按链接抓取", hint: "", code: "fetch_off" });
     resetReport();
+    S.authorRun = !!S.author; S.authorText = $("src").value;
     S.ctl = new AbortController(); S.isUrl = d.mode === "url";
     const typedQ = $("question").value.trim();
     const from = S.fromPage; S.fromPage = null;
@@ -950,7 +975,7 @@
     try {
       const local = loadReport(id);   // 先看这个浏览器里有没有，没有再问服务器
       const d = local ? { ...local, cached: true, local: true } : await api("/api/report/" + id);
-      resetReport(); S.source = local ? local.source : null; showReport(d);
+      resetReport(); S.source = local ? local.source : null; S.authorRun = !!S.author; S.authorText = ""; showReport(d);
     }
     catch (e) { try { history.replaceState(null, "", location.pathname); } catch (x) {} setPhase("idle"); showError(e); }
   }
@@ -1247,6 +1272,18 @@
     showReport({ ...x.d, cached: true });
     window.scrollTo({ top: 0 });
   }
+  // 答主模式：入口在输入卡片底部；给答主的邀请链接用 /?for=author 直接进来
+  const READER = { lab: $("src-lab").innerHTML, ph: $("src").placeholder };
+  function setAuthor(on) {
+    S.author = on; document.body.classList.toggle("author-mode", on);
+    $("lead-author").hidden = !on;
+    if (on) $("src-lab").textContent = "粘贴你写好的回答正文"; else $("src-lab").innerHTML = READER.lab;
+    $("src").placeholder = on ? "把还没发表的回答整段贴进来…" : READER.ph;
+    $("run").textContent = on ? "发表前自查" : "开始体检";
+    if (on) { $("input-card").scrollIntoView({ block: "start", behavior: reduced() ? "auto" : "smooth" }); if (!isPhone()) $("src").focus(); }
+  }
+  $("author-open").addEventListener("click", () => setAuthor(true));
+  $("author-exit").addEventListener("click", () => setAuthor(false));
   $("cmp-open").addEventListener("click", cmpOpen);
   $("cmp-back").addEventListener("click", cmpClose);
   $("cmp-add").addEventListener("click", () => { if (CM.slots.length < 3) { CM.slots.push(cmpSlot(CM.slots.length)); cmpSlots(); } });
@@ -1480,6 +1517,7 @@
 
   // ---------- 启动 ----------
   setPhase("idle");
+  if (new URLSearchParams(location.search).get("for") === "author") setAuthor(true);
   if (navigator.clipboard && navigator.clipboard.readText) $("paste").hidden = false;
   const m = location.hash.match(/^#r=([0-9a-f]{32})$/);
   // 从书签带过来的正文放在网址的 # 后面（不会发给服务器），读完就从地址栏清掉
@@ -1503,7 +1541,8 @@
       b.append(h("b", { text: "演示模式" }), "：" + (hl.demoReason || "模型暂时用不了") + "，模型这一步先用演示数据。下面几篇示例回放的是之前保存的真实体检结果；其他内容只会得到按关键词生成的假数据，仅用来看界面。链接抓取和证据搜索是真的。");
     }
     if (hl.modelDown) { const b = $("demo-banner"); b.hidden = false; b.textContent = ""; b.append(h("b", { text: "体检暂时用不了" }), "：" + (hl.downReason || "模型接口出了状况") + "。站长处理后会自动恢复；示例和你之前体检过的内容仍然可以看。"); }
-    if (!hl.canFetch) $("src").placeholder = "能复制的话，把回答正文整段粘贴进来…"; else $("src-lab").append("（或知乎链接）");
+    if (!hl.canFetch) READER.ph = "能复制的话，把回答正文整段粘贴进来…"; else READER.lab += "（或知乎链接）";
+    if (!S.author) { $("src").placeholder = READER.ph; $("src-lab").innerHTML = READER.lab; }
     if (hl.prebuilt) {
       // 预先体检好的示例（我们自己写的模拟回答）：点了直接回放
       retry(() => getJSON("/samples.json")).then((list) => {
