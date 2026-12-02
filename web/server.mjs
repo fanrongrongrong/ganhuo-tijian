@@ -27,6 +27,16 @@ const now = () => Math.round(performance.now());
 // 分享链接的签名：证明“这份结果确实是本站算出来的”，防止有人自己编一份结论挂在本站域名下
 const SHARE_KEY = cfg.SHARE_SECRET || randomBytes(32).toString("hex");
 const signReport = (sents, question, result) => createHmac("sha256", SHARE_KEY).update(JSON.stringify([sents, question, result])).digest("hex").slice(0, 40);
+// 分享链接只带“结论摘要”：落格、结论、最多 3 条把握高的提醒（原话 + 问题在哪）、2 条待核对、2 条亮点，不带原文，
+// 所以链接长度和原文长短无关（约 700 字符）。摘要由服务端从签过名的完整结果里生成，再单独签名，别人改不了。
+const clip = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n) + "…" : s; };
+function compactShare(sents, question, r) {
+  const hi = (r.flags || []).filter((f) => f.confidence !== "中").slice(0, 3);
+  return { v: 2, t: clip(question || sents[0], 40), r: [r.tone || "", r.reasoning || "", r.verdict || "", r.votes || 1, r.cut || 0], y: clip(r.verdict_reason, 40), m: clip(r.summary, 50), n: sents.length,
+    f: hi.map((f) => [clip(f.kind, 8), clip(f.quote || sents[f.i - 1], 30), clip(f.note, 40)]), k: (r.claims || []).slice(0, 2).map((c) => clip(c.text, 30)), s: (r.strengths || []).slice(0, 2).map((x) => clip(x.note, 30)) };
+}
+const signShare = (c) => createHmac("sha256", SHARE_KEY).update("share2\n" + JSON.stringify(c)).digest("base64url").slice(0, 16);
+const sameSig = (a, b) => typeof a === "string" && a.length === b.length && b.length > 0 && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 const throttle = (fn, ms) => { let last = 0; return (x) => { const now = Date.now(); if (now - last >= ms) { last = now; fn(x); } }; };
 const ipOf = (req) => {
@@ -206,7 +216,7 @@ async function doRetone({ orig, kind, ip, emit, only }) {
 // ---------- HTTP ----------
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".mp4": "video/mp4", ".ico": "image/x-icon", ".json": "application/json; charset=utf-8" };
 // script-src 里的 sha256 是 AI Works 部署助手注入 index.html 的埋点事件桥（内联脚本）的指纹，只放行这一段内联脚本；connect-src 里的 tracking.aiworks.site 是这段脚本上报访问量的地址。
-// 知乎 AI Works 要在知乎页面里用 iframe 内嵌本站，所以部署版去掉了 X-Frame-Options 和 frame-ancestors（2026-11-23 团队确认）。
+// 知乎 AI Works 要在知乎页面里用 iframe 内嵌本站，所以部署版去掉了 X-Frame-Options 和 frame-ancestors（烦容容 2026-11-23 同意）。
 // 截图识别（public/app.js 的 readShots）要从 jsDelivr 加载 PaddleOCR（模型文件在本站 /ocr/），并运行 WebAssembly（OpenCV 的 wasm 以 data: 地址加载）；它里面的 OpenCV 要 eval，所以加了 unsafe-eval（脚本来源仍只限本站和 jsDelivr，内联脚本仍然禁止）
 const SECURITY = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Content-Security-Policy": "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval' 'unsafe-eval' 'sha256-EoPGuFoq/s3r6h+3VAlMJ15toAPmybAFkhWE58QcZqI='; connect-src 'self' https://cdn.jsdelivr.net https://paddle-model-ecology.bj.bcebos.com https://tracking.aiworks.site data:; worker-src 'self' blob:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'" };
 
@@ -252,9 +262,18 @@ const routes = {
     json(res, 200, { ok: true, stateless: cfg.STATELESS, prebuilt: existsSync(join(PUBLIC, "samples.json")), votes: s.demo ? 1 : cfg.VOTES, demo: s.demo, demoReason: s.demo ? s.reason : "", modelDown: !s.demo && !!s.reason, downReason: !s.demo ? s.reason : "", canFetch: !!cfg.FETCH_CMD, canVerify: !!(cfg.EVIDENCE_CMD || cfg.ZHIHU_CLI), limits: cfg.LIMITS, left: left(ipOf(req)), samples: samples.filter((x) => cfg.FETCH_CMD || fetched(x.url)).map((x) => ({ ...x, cell: sampleCell(x.url, s.demo) })), maxChars: MAX_CHARS });
   },
   "GET /api/fallacies": async (req, res) => json(res, 200, fallacies),
+  // 生成分享链接用的结论摘要：先核对完整结果的签名，再由服务端自己摘要、签名
+  "POST /api/share/make": async (req, res) => {
+    const b = await body(req);
+    const ok = Array.isArray(b.sents) && b.result && sameSig(String(b.sig || ""), signReport(b.sents, String(b.question || ""), b.result));
+    if (!ok) throw new ApiError("share_bad", "这份报告核对不上，没法生成分享链接", "重新体检一次再分享，或者直接分享图片。", 400);
+    const c = compactShare(b.sents.map(String), String(b.question || ""), b.result);
+    json(res, 200, { c, g: signShare(c) });
+  },
   // 打开别人分享的报告时，核对它是不是本站算出来的原样结果
   "POST /api/share/check": async (req, res) => {
     const b = await body(req);
+    if (b.c && typeof b.c === "object") return json(res, 200, { ok: sameSig(String(b.g || ""), signShare(b.c)) });
     const sig = String(b.sig || ""), want = Array.isArray(b.sents) && b.result ? signReport(b.sents, String(b.question || ""), b.result) : "";
     const ok = sig.length === want.length && want.length > 0 && timingSafeEqual(Buffer.from(sig), Buffer.from(want));
     json(res, 200, { ok, facts: ok ? facts(b.sents.map(String)) : null });

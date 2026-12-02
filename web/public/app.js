@@ -82,15 +82,28 @@
   // 链接里带着服务端的签名：打开时核对，确认这是本站算出来的原样结果，不是别人自己编的。
   const b64 = { enc: (u8) => { let s = ""; u8.forEach((b) => { s += String.fromCharCode(b); }); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }, dec: (t) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)) };
   async function pipe(u8, stream) { const out = new Response(new Blob([u8]).stream().pipeThrough(stream)); return new Uint8Array(await out.arrayBuffer()); }
+  // 链接里只放服务端生成并签名的“结论摘要”（不含原文），长度约 700 字符，和原文长短无关。
+  // 以前的链接带着原文全文，长文能到上万字符；旧链接仍然能打开（见 openShared）。
   async function shareLink(d) {
-    if (typeof CompressionStream === "undefined") return null;
-    const payload = JSON.stringify({ s: d.sents, q: d.question || "", r: d.result, g: d.sig || "", u: (S.source && S.source.url) || "", t: (S.source && S.source.title) || "" });
-    const link = location.origin + "/#s=" + b64.enc(await pipe(new TextEncoder().encode(payload), new CompressionStream("deflate-raw")));
-    return link.length > 60000 ? null : link;
+    if (typeof CompressionStream === "undefined" || !d || !d.sig) return null;
+    const m = await api("/api/share/make", { sents: d.sents, question: d.question || "", result: d.result, sig: d.sig });
+    return location.origin + "/#s=" + b64.enc(await pipe(new TextEncoder().encode(JSON.stringify({ ...m.c, g: m.g })), new CompressionStream("deflate-raw")));
+  }
+  async function openSharedCard(p) {
+    const { g, ...c } = p;
+    const v = await api("/api/share/check", { c, g }).catch(() => ({ ok: false }));
+    try { history.replaceState(null, "", location.pathname); } catch (x) {}
+    setPhase("idle");
+    const url = await makeShareCard(cardFromShare(p));
+    const from = $("share-from"); from.hidden = false; from.className = "share-from" + (v.ok ? "" : " warn");
+    from.textContent = (v.ok ? "别人分享给你的体检结论，已核对：是本站算出来的原样结果。" : "别人分享给你的体检结论，但没法确认是不是本站的原样结果（链接可能被改过），仅供参考。") + "链接里只有结论，不含原文；想看逐句标注，把原文贴进来自己体检。";
+    $("share-try").hidden = false;
+    $("share-out").src = url; $("share-dl").href = url; $("share-modal").hidden = false; $("share-x").focus();
   }
   async function openShared(code) {
     try {
       const p = JSON.parse(new TextDecoder().decode(await pipe(b64.dec(code), new DecompressionStream("deflate-raw"))));
+      if (p && p.v === 2 && Array.isArray(p.r)) return await openSharedCard(p);
       if (!Array.isArray(p.s) || !p.r || !Array.isArray(p.r.labels)) throw new Error("bad");
       const v = await api("/api/share/check", { sents: p.s, question: p.q, result: p.r, sig: p.g }).catch(() => ({ ok: false }));
       resetReport();
@@ -1309,11 +1322,29 @@
     if (line) c.fillText(line, x, y);
     return y;
   }
-  async function makeShareCard() {
-    const r = S.report && S.report.result; if (!r) return null;
+  // 分享图和分享链接用同一份“卡片数据”：自己体检的结果从 S.report 取，别人分享的从链接里的结论摘要取
+  function cardData() {
+    const d = S.report, r = d && d.result; if (!r) return null;
+    const sents = d.sents || [], hi = (r.flags || []).filter((f) => f.confidence !== "中").slice(0, 3);
+    return {
+      title: (S.source && S.source.title) || d.question || "一篇知乎回答",
+      label: d.sample ? "体检的回答（示例：我们自己写的模拟回答）" : (d.demo || r.demo) ? "演示数据：不是真实体检结果" : "体检的回答",
+      tone: r.tone, reasoning: r.reasoning, verdict: r.verdict, reason: r.verdict_reason, summary: r.summary, n: sents.length, votes: r.votes || 1, cut: r.cut || 0,
+      flags: hi.map((f) => ({ kind: f.kind, quote: f.quote || sents[f.i - 1] || "", note: f.note })),
+      claims: (r.claims || []).slice(0, 2).map((c) => c.text), strengths: (r.strengths || []).slice(0, 2).map((s) => s.note),
+    };
+  }
+  const cardFromShare = (p) => ({
+    title: p.t || "一篇知乎回答", label: "别人分享给你的体检结论", tone: p.r[0], reasoning: p.r[1], verdict: p.r[2], votes: p.r[3] || 1, cut: p.r[4] || 0,
+    reason: p.y, summary: p.m, n: p.n, flags: (p.f || []).map(([kind, quote, note]) => ({ kind, quote, note })), claims: p.k || [], strengths: p.s || [],
+  });
+  const trimEnd = (s) => String(s || "").replace(/[。.；;，,\s]+$/, "");
+  const VERDICT_COL = { 行动: "#3ccf8e", 收藏: "#4d9bff", 不必收藏: "#9aa6bd" };
+  async function makeShareCard(cd) {
+    if (!cd) return null;
     const W = 1080, H = 1440, cv = document.createElement("canvas"); cv.width = W; cv.height = H; const c = cv.getContext("2d");
     const F = (sz, wt) => (wt || "") + " " + sz + "px -apple-system, 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif";
-    const cell = cellOf(r), col = SHARE_COL[cell[1]] || SHARE_COL.一般, name = cell[1] === "不评" ? "玩笑，不评档" : CELLS[cell.join("|")][0], say = cell[1] === "不评" ? "这篇是玩笑或段子，不评论证" : CELLS[cell.join("|")][1];
+    const cell = cellOf(cd), col = SHARE_COL[cell[1]] || SHARE_COL.一般, name = cell[1] === "不评" ? "玩笑，不评档" : CELLS[cell.join("|")][0], say = cell[1] === "不评" ? "这篇是玩笑或段子，不评论证" : CELLS[cell.join("|")][1];
     // 底色：深蓝 + 细网格 + 顶部微光
     c.fillStyle = "#0b1020"; c.fillRect(0, 0, W, H);
     c.strokeStyle = "rgba(90,150,255,.06)"; c.lineWidth = 1; for (let x = 40; x < W; x += 40) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); } for (let y = 40; y < H; y += 40) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
@@ -1321,41 +1352,67 @@
     c.textBaseline = "alphabetic";
     c.fillStyle = "#4d9bff"; c.font = F(46, "700"); c.fillText("干货体检", 72, 112);
     c.fillStyle = "#8fb0e8"; c.font = F(28); c.fillText("语气平静，不等于理性", 72, 160);
-    const ks = await loadImg("/img/ks-" + (r.reasoning === "偏颇" ? "warn" : r.reasoning === "扎实" ? "good" : "meh") + ".webp");
-    if (ks) c.drawImage(ks, W - 300, 30, 240, 240);
-    // 被体检的回答
-    c.fillStyle = "#7f95c0"; c.font = F(26); c.fillText(S.report.sample ? "体检的回答（示例：我们自己写的模拟回答）" : S.report.demo ? "演示数据：不是真实体检结果" : "体检的回答", 72, 250);
-    c.fillStyle = "#e8f0ff"; c.font = F(40, "700"); let y = wrapText(c, (S.source && S.source.title) || S.report.question || "一篇知乎回答", 72, 304, W - 400, 54, 2);
-    // 结论
-    y = Math.max(y + 90, 440);
-    c.fillStyle = "#8fb0e8"; c.font = F(30); c.fillText("整篇落在", 72, y);
-    c.fillStyle = col; c.font = F(104, "800"); c.save(); c.shadowColor = col; c.shadowBlur = 30; c.fillText(name, 72, y + 120); c.restore();
-    c.fillStyle = "#cfe0ff"; c.font = F(34); c.fillText(say, 72, y + 182);
-    // 小方格
-    const mx = 72, my = y + 230, cw = 286, chh = 70, gap = 14;
-    c.font = F(22); c.fillStyle = "#7f95c0"; COLS.forEach((cc, ci) => c.fillText("论证" + cc, mx + 90 + ci * (cw + gap), my));
+    const ks = await loadImg("/img/ks-" + (cd.reasoning === "偏颇" ? "warn" : cd.reasoning === "扎实" ? "good" : cd.reasoning === "不评" ? "sway" : "meh") + ".webp");
+    if (ks) c.drawImage(ks, W - 290, 30, 220, 220);
+    // 被体检的回答 + 这篇在讲什么
+    c.fillStyle = "#7f95c0"; c.font = F(26); c.fillText(cd.label, 72, 250);
+    c.fillStyle = "#e8f0ff"; c.font = F(40, "700"); let y = wrapText(c, cd.title, 72, 304, W - 400, 54, 2);
+    if (cd.summary) { c.fillStyle = "#9fb6dd"; c.font = F(27); y = wrapText(c, "这篇在讲：" + cd.summary, 72, y + 50, W - 144, 40, 2); }
+    // 落格（左）+ 小方格（右）
+    y = Math.max(y + 76, 420);
+    c.fillStyle = "#8fb0e8"; c.font = F(28); c.fillText("整篇落在", 72, y);
+    c.fillStyle = col; c.font = F(84, "800"); c.save(); c.shadowColor = col; c.shadowBlur = 28; c.fillText(name, 72, y + 96); c.restore();
+    c.fillStyle = "#cfe0ff"; c.font = F(29); wrapText(c, say, 72, y + 146, 480, 40, 1);
+    const cw = 104, ch = 50, gp = 8, gx = W - 72 - (3 * cw + 2 * gp), gy = y - 6;
+    c.font = F(20); c.fillStyle = "#7f95c0"; COLS.forEach((cc, ci) => { const t = "论证" + cc; c.fillText(t, gx + ci * (cw + gp) + (cw - c.measureText(t).width) / 2, gy); });
     ROWS.forEach((row, ri) => {
-      c.fillStyle = "#7f95c0"; c.font = F(22); c.fillText(row === "平静" ? "平静" : "激动", mx, my + 22 + ri * (chh + gap) + chh / 2);
+      const yy = gy + 14 + ri * (ch + gp);
+      c.fillStyle = "#7f95c0"; c.font = F(20); c.fillText(row, gx - 52, yy + ch / 2 + 7);
       COLS.forEach((cc, ci) => {
-        const on = cell[0] === row && cell[1] === cc, x = mx + 90 + ci * (cw + gap), yy = my + 18 + ri * (chh + gap);
-        c.beginPath(); c.roundRect(x, yy, cw, chh, 12); c.fillStyle = on ? col + "33" : "rgba(90,150,255,.07)"; c.fill(); c.lineWidth = on ? 3 : 1.5; c.strokeStyle = on ? col : "rgba(90,150,255,.28)"; c.stroke();
-        c.fillStyle = on ? col : "rgba(160,185,230,.7)"; c.font = F(26, on ? "700" : ""); const t = CELLS[row + "|" + cc][0]; c.fillText(t, x + (cw - c.measureText(t).width) / 2, yy + chh / 2 + 9);
+        const on = cell[0] === row && cell[1] === cc, x = gx + ci * (cw + gp);
+        c.beginPath(); c.roundRect(x, yy, cw, ch, 9); c.fillStyle = on ? col : "rgba(90,150,255,.08)"; c.fill(); c.lineWidth = 1.5; c.strokeStyle = on ? col : "rgba(90,150,255,.28)"; c.stroke();
+        if (on) { c.fillStyle = "#0b1020"; c.beginPath(); c.arc(x + cw / 2, yy + ch / 2, 7, 0, Math.PI * 2); c.fill(); }
       });
     });
-    // 标出来的问题（或亮点）
-    y = my + 18 + 2 * (chh + gap) + 70;
-    const bad = r.flags.filter((f) => f.core || f.confidence === "高").slice(0, 2);
-    const items = bad.length ? bad.map((f) => [f.kind, f.quote || S.sents[f.i - 1] || "", "#ff7a55", "#ffd2c4"]) : r.strengths.slice(0, 2).map((s) => ["亮点", s.note, "#3ccf8e", "#cdf3df"]);
-    c.fillStyle = "#8fb0e8"; c.font = F(28); c.fillText(bad.length ? "刘看山标出来的问题" : "没发现明显的论证问题，写得好的地方", 72, y);
-    y += 30;
-    items.forEach(([tag, text, tc, fc]) => {
-      if (y > H - 330) return;   // 底部网址、二维码、说明的位置固定留出来，内容不够放就少放一条
-      y += 26; c.font = F(24, "700"); const tw = c.measureText(tag).width + 32;
-      c.beginPath(); c.roundRect(72, y - 4, tw, 40, 20); c.fillStyle = tc + "26"; c.fill(); c.strokeStyle = tc; c.lineWidth = 1.5; c.stroke();
-      c.fillStyle = tc; c.fillText(tag, 88, y + 25);
-      c.fillStyle = fc; c.font = F(30); y = wrapText(c, "“" + text + "”", 72 + tw + 18, y + 26, W - 72 - tw - 18 - 72, 44, 2) + 26;
-    });
-    // 底部：网址、二维码、说明
+    y += 210;
+    // 结论：现在就去做 / 值得收藏 / 不必收藏 + 一句理由
+    const vd = VERDICT[cd.verdict];
+    if (vd) {
+      const vc = VERDICT_COL[cd.verdict] || "#4d9bff"; c.font = F(28, "700"); const tw = c.measureText(vd[0]).width + 40;
+      c.beginPath(); c.roundRect(72, y - 36, tw, 52, 26); c.fillStyle = vc + "26"; c.fill(); c.strokeStyle = vc; c.lineWidth = 2; c.stroke();
+      c.fillStyle = vc; c.fillText(vd[0], 92, y);
+      if (cd.reason) { c.fillStyle = "#cfe0ff"; c.font = F(27); y = wrapText(c, trimEnd(cd.reason), 72 + tw + 20, y, W - 144 - tw - 20, 38, 2); }
+      y += 44;
+    }
+    c.strokeStyle = "rgba(90,150,255,.2)"; c.lineWidth = 1.5; c.beginPath(); c.moveTo(72, y); c.lineTo(W - 72, y); c.stroke();
+    // 标出来的问题：原话 + 问题在哪；没有就列写得好的地方
+    const LIMIT = H - 290;   // 底部统计、网址、二维码的位置固定留出来，内容放不下就少放
+    y += 58; c.fillStyle = "#8fb0e8"; c.font = F(28);
+    const items = cd.flags.length ? cd.flags.map((f) => [f.kind, "“" + f.quote + "”", f.note, "#ff7a55", "#ffd2c4"]) : cd.strengths.map((s) => ["亮点", s, "", "#3ccf8e", "#cdf3df"]);
+    c.fillText(cd.flags.length ? "刘看山标出来的问题" : items.length ? "没发现把握高的论证问题，写得好的地方：" : "没发现把握高的论证问题", 72, y);
+    y += 8;
+    for (const [tag, text, note, tc, fc] of items) {
+      if (y + (note ? 150 : 90) > LIMIT) break;
+      y += 50; c.font = F(23, "700"); const tw = c.measureText(tag).width + 30, tx = 72 + tw + 18, w = W - 72 - tx;
+      c.beginPath(); c.roundRect(72, y - 30, tw, 40, 20); c.fillStyle = tc + "26"; c.fill(); c.strokeStyle = tc; c.lineWidth = 1.5; c.stroke();
+      c.fillStyle = tc; c.fillText(tag, 87, y - 1);
+      c.fillStyle = fc; c.font = F(29); y = wrapText(c, text, tx, y, w, 40, 2);
+      if (note) { c.fillStyle = "#9fb6dd"; c.font = F(25); y = wrapText(c, trimEnd(note), tx, y + 38, w, 35, 2); }
+      y += 10;
+    }
+    // 要自己核对的说法
+    if (cd.claims.length && y + 110 < LIMIT) {
+      y += 56; c.fillStyle = "#8fb0e8"; c.font = F(26); c.fillText("要自己核对的说法", 72, y);
+      for (const k of cd.claims) { if (y + 50 > LIMIT) break; y += 44; c.fillStyle = "#cfe0ff"; c.font = F(25); wrapText(c, "· " + trimEnd(k), 72, y, W - 144, 34, 1); }
+    }
+    // 还有地方，就把写得好的地方也放上（没有问题时它已经在上面了）
+    if (cd.flags.length && cd.strengths.length && y + 110 < LIMIT) {
+      y += 56; c.fillStyle = "#8fb0e8"; c.font = F(26); c.fillText("写得好的地方", 72, y);
+      for (const s of cd.strengths) { if (y + 50 > LIMIT) break; y += 44; c.fillStyle = "#cdf3df"; c.font = F(25); wrapText(c, "· " + trimEnd(s), 72, y, W - 144, 34, 1); }
+    }
+    // 统计 + 底部：网址、二维码、说明
+    c.fillStyle = "#7f95c0"; c.font = F(23);
+    c.fillText("逐句体检了 " + cd.n + " 句 · " + (cd.cut ? "限定时间内判完 " + cd.votes + " 次，仅供参考" : cd.votes > 1 ? cd.votes + " 次独立判断取共识" : "判断 1 次"), 72, H - 244);
     c.strokeStyle = "rgba(90,150,255,.25)"; c.lineWidth = 1.5; c.beginPath(); c.moveTo(72, H - 220); c.lineTo(W - 72, H - 220); c.stroke();
     c.fillStyle = "#e8f0ff"; c.font = F(32, "700"); c.fillText("你刷到的回答，也来体检一下", 72, H - 150);
     c.fillStyle = "#8fb0e8"; c.font = F(28); c.fillText(location.host, 72, H - 104);
@@ -1367,7 +1424,8 @@
   async function openShareCard() {
     const btn = $("share-img"); btn.disabled = true;
     try {
-      const url = await makeShareCard(); if (!url) return;
+      const url = await makeShareCard(cardData()); if (!url) return;
+      $("share-from").hidden = true; $("share-try").hidden = true;
       $("share-out").src = url; $("share-dl").href = url; $("share-modal").hidden = false; $("share-x").focus();
     } catch (e) { toast("分享图没生成出来，可以直接截图分享"); }
     finally { btn.disabled = false; }
@@ -1383,7 +1441,8 @@
     CTScan.onStop = () => { if (S.phase === "done" && S.sents.length) $("ct-replay").hidden = false; };
     $("ct-replay").addEventListener("click", () => { const r = S.report && S.report.result; if (!r) return; $("ct-replay").hidden = true; CTScan.replay(S.sents, r); $("ct-card").scrollIntoView({ behavior: reduced() ? "auto" : "smooth", block: "start" }); });
   }
-  const closeShare = () => { if ($("share-modal").hidden) return; $("share-modal").hidden = true; $("share-img").focus(); };
+  const closeShare = () => { if ($("share-modal").hidden) return; $("share-modal").hidden = true; if ($("share-try").hidden) $("share-img").focus(); };
+  $("share-try").addEventListener("click", () => { closeShare(); reset(); });
   $("share-x").addEventListener("click", closeShare);
   $("share-modal").addEventListener("click", (e) => { if (e.target === $("share-modal")) closeShare(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeShare(); });
@@ -1415,7 +1474,7 @@
     const full = await shareLink(S.report).catch(() => null);
     const link = full || (S.report.id ? location.origin + "/#r=" + S.report.id : "");
     if (!link) return toast("这篇太长，链接里放不下。可以截图分享");
-    try { await navigator.clipboard.writeText(link); toast(full ? "报告链接已复制，发给谁都能打开（链接里带着原文全文）" : "链接已复制（只能在这台设备上打开）"); } catch (e) { window.prompt("复制这个链接：", link); }
+    try { await navigator.clipboard.writeText(link); toast(full ? "链接已复制：对方打开能看到落格、结论和标出的问题（不含原文）" : "链接已复制（只能在这台设备上打开）"); } catch (e) { window.prompt("复制这个链接：", link); }
   });
   $("pop-mask").addEventListener("click", closePop);
   $("tour-btn").addEventListener("click", () => tourShow(0));

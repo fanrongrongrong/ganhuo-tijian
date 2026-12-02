@@ -255,3 +255,8 @@ body.author-mode .dev-switch, body.author-mode .dev-lead, body.author-mode #cmp-
 .au .au-fix i { font-style: normal; color: var(--green); font-weight: 600; }
 .au .au-none { font-size: 14px; color: var(--t3); }
 .au-again { margin-top: 16px; }
+
+/* 打开别人分享的结论链接：图片上方的说明 */
+.share-from { margin: 0 32px 10px 0; font-size: 13.5px; line-height: 1.7; color: var(--t2); }
+.share-from.warn { color: var(--orange); }
+.share-acts { flex-wrap: wrap; }
