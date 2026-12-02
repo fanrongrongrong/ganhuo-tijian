@@ -19,7 +19,7 @@ const defaults = {
   LIMIT_RETONE: "4",
   LIMIT_FETCH: "0",
   GLOBAL_LIMIT: "1350",          // 全站每天最多调用模型的次数
-  CHECK_DEADLINE_MS: "50000",    // 平台单次请求 60 秒上限：到 50 秒先用已判完的结果
+  CHECK_DEADLINE_MS: "240000",   // 平台单次请求上限 300 秒：到 240 秒还没判满就先用已判完的结果（极少发生）
   GLOBAL_FETCH_LIMIT: "0",
   SHARE_SECRET: "",              // 分享链接和换语气签名用的随机串，留空则每次启动随机生成
 };
