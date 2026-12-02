@@ -28,7 +28,7 @@ const now = () => Math.round(performance.now());
 const SHARE_KEY = cfg.SHARE_SECRET || randomBytes(32).toString("hex");
 const signReport = (sents, question, result) => createHmac("sha256", SHARE_KEY).update(JSON.stringify([sents, question, result])).digest("hex").slice(0, 40);
 // 分享链接只带“结论摘要”：落格、结论、最多 3 条把握高的提醒（原话 + 问题在哪）、2 条待核对、2 条亮点，不带原文，
-// 所以链接长度和原文长短无关（约 700 字符）。摘要由服务端从签过名的完整结果里生成，再单独签名，别人改不了。
+// 所以链接长度和原文长短无关（1000 字符以内，实测 600 到 900）。摘要由服务端从签过名的完整结果里生成，再单独签名，别人改不了。
 const clip = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n) + "…" : s; };
 function compactShare(sents, question, r) {
   const hi = (r.flags || []).filter((f) => f.confidence !== "中").slice(0, 3);

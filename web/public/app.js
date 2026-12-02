@@ -82,21 +82,29 @@
   // 链接里带着服务端的签名：打开时核对，确认这是本站算出来的原样结果，不是别人自己编的。
   const b64 = { enc: (u8) => { let s = ""; u8.forEach((b) => { s += String.fromCharCode(b); }); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }, dec: (t) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)) };
   async function pipe(u8, stream) { const out = new Response(new Blob([u8]).stream().pipeThrough(stream)); return new Uint8Array(await out.arrayBuffer()); }
-  // 链接里只放服务端生成并签名的“结论摘要”（不含原文），长度约 700 字符，和原文长短无关。
+  // 链接里只放服务端生成并签名的“结论摘要”（不含原文），长度在 1000 字符以内（实测 600 到 900），和原文长短无关。
   // 以前的链接带着原文全文，长文能到上万字符；旧链接仍然能打开（见 openShared）。
   async function shareLink(d) {
     if (typeof CompressionStream === "undefined" || !d || !d.sig) return null;
     const m = await api("/api/share/make", { sents: d.sents, question: d.question || "", result: d.result, sig: d.sig });
     return location.origin + "/#s=" + b64.enc(await pipe(new TextEncoder().encode(JSON.stringify({ ...m.c, g: m.g })), new CompressionStream("deflate-raw")));
   }
+  // 核对签名：网关偶尔限流（429）或网络抖动，失败就等一会儿重试；三次都连不上时返回 offline，和“签名对不上”分开说
+  async function shareCheck(body) {
+    for (let k = 0; k < 3; k++) {
+      try { return await api("/api/share/check", body); }
+      catch (e) { await new Promise((ok) => setTimeout(ok, 800 * (k + 1) + Math.random() * 400)); }
+    }
+    return { ok: false, offline: true };
+  }
   async function openSharedCard(p) {
     const { g, ...c } = p;
-    const v = await api("/api/share/check", { c, g }).catch(() => ({ ok: false }));
+    const v = await shareCheck({ c, g });
     try { history.replaceState(null, "", location.pathname); } catch (x) {}
     setPhase("idle");
     const url = await makeShareCard(cardFromShare(p));
     const from = $("share-from"); from.hidden = false; from.className = "share-from" + (v.ok ? "" : " warn");
-    from.textContent = (v.ok ? "别人分享给你的体检结论，已核对：是本站算出来的原样结果。" : "别人分享给你的体检结论，但没法确认是不是本站的原样结果（链接可能被改过），仅供参考。") + "链接里只有结论，不含原文；想看逐句标注，把原文贴进来自己体检。";
+    from.textContent = (v.ok ? "别人分享给你的体检结论，已核对：是本站算出来的原样结果。" : v.offline ? "别人分享给你的体检结论。现在连不上服务器，暂时没法核对它是不是原样结果，稍后刷新可以再核对。" : "别人分享给你的体检结论，但没法确认是不是本站的原样结果（链接可能被改过），仅供参考。") + "链接里只有结论，不含原文；想看逐句标注，把原文贴进来自己体检。";
     $("share-try").hidden = false;
     $("share-out").src = url; $("share-dl").href = url; $("share-modal").hidden = false; $("share-x").focus();
   }
@@ -105,11 +113,11 @@
       const p = JSON.parse(new TextDecoder().decode(await pipe(b64.dec(code), new DecompressionStream("deflate-raw"))));
       if (p && p.v === 2 && Array.isArray(p.r)) return await openSharedCard(p);
       if (!Array.isArray(p.s) || !p.r || !Array.isArray(p.r.labels)) throw new Error("bad");
-      const v = await api("/api/share/check", { sents: p.s, question: p.q, result: p.r, sig: p.g }).catch(() => ({ ok: false }));
+      const v = await shareCheck({ sents: p.s, question: p.q, result: p.r, sig: p.g });
       resetReport();
       S.source = { title: p.t || p.q || "别人分享的体检报告", meta: "别人分享给你的报告", url: /^https:\/\/(www|zhuanlan)\.zhihu\.com\//.test(p.u || "") ? p.u : "" };
       const note = $("share-note"); note.hidden = false; note.className = "notice plain" + (v.ok ? "" : " warn");
-      note.textContent = v.ok ? "这是别人分享给你的报告。已核对：内容是本站算出来的原样结果，没有被改过。" : "这是别人分享给你的报告，但没法确认它是不是本站算出来的原样结果（链接可能被改过，或者服务重启过）。结论仅供参考，想确认可以把原文贴进来重新体检。";
+      note.textContent = v.ok ? "这是别人分享给你的报告。已核对：内容是本站算出来的原样结果，没有被改过。" : v.offline ? "这是别人分享给你的报告。现在连不上服务器，暂时没法核对它是不是原样结果，稍后刷新可以再核对。" : "这是别人分享给你的报告，但没法确认它是不是本站算出来的原样结果（链接可能被改过，或者服务重启过）。结论仅供参考，想确认可以把原文贴进来重新体检。";
       showReport({ id: "", sents: p.s.map(String), question: String(p.q || ""), result: p.r, facts: v.facts || null, sig: p.g, shared: true, cached: true });
     } catch (e) { try { history.replaceState(null, "", location.pathname); } catch (x) {} setPhase("idle"); showError({ message: "这个分享链接打不开", hint: "链接可能没复制完整。请对方重新发一次，或者把原文贴进来自己体检。" }); }
   }
@@ -314,6 +322,9 @@
   function toast(text) { const t = $("toast"); t.hidden = true; void t.offsetWidth; t.textContent = text; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2400); }
   function updateQuota(left) {
     if (!left) return;
+    const day = new Date().toDateString(), seen = LS.get("ck:left");
+    if (seen && seen.d === day && seen.check < left.check) left = { ...left, check: seen.check };
+    LS.set("ck:left", { d: day, check: left.check });
     S.health.left = left;
     const q = $("quota"); q.hidden = false; q.textContent = "今天还能体检 " + left.check + " 篇";
   }
@@ -427,6 +438,9 @@
     let picked = [], used = 0;
     for (const i of order) { if (used + vlen(clauses[i]) > MAX) continue; picked.push(i); used += vlen(clauses[i]); }
     if (picked.length) return picked.sort((a, b) => a - b).map((i) => clauses[i]).join(" ");
+    // 单个分句就超过长度：截取第一个分句（优先带数字的）的前 MAX 个字，比只挑出几个数字更像一句能搜的话
+    const first = clauses.length ? clauses[order[0]] : cut;
+    if (first && /[一-鿿A-Za-z]/.test(first)) return [...first.replace(/ /g, "")].slice(0, MAX).join("");
     let toks = cut.match(TOKEN) || text.match(TOKEN) || [];
     const idx = [...toks.keys()].filter((i) => /[0-9]/.test(toks[i])).concat([...toks.keys()].filter((i) => !/[0-9]/.test(toks[i])));
     picked = []; used = 0;
@@ -797,8 +811,13 @@
     if (reasonMoved) { cls = "moved"; head = "论证判断从「" + ca[1] + "」变成了「" + cb[1] + "」"; small = "只改语气，论证判断本不该变。这是模型判断的波动（同一篇判两次，论证结论大约九成一致），也可能是改写时动到了论点。可以展开下面的改写全文对照。"; }
     else if (ca[0] !== cb[0] && cb.join("|") === "平静|偏颇") { cls = "alarm"; head = "改得冷静之后，它落进了「看似理性」这一格"; small = "论证判断还是「偏颇」，一条论据都没多，变的只有语气。读起来更像在讲道理了，这正是最需要警惕的情况。"; }
     else if (ca[0] !== cb[0] && ca.join("|") === "平静|偏颇") { cls = ""; head = "改得激动之后，论证判断还是「偏颇」"; small = "同样的论证，带上情绪反而更容易被一眼看穿；写得冷静的那一版才更容易骗过人。"; }
-    else if (toneMoved) { cls = ""; head = "语气从「" + a.tone + "」变成了「" + b.tone + "」，论证判断还是「" + cb[1] + "」"; small = "体检看的是论证，不是语气。"; }
+    else if (toneMoved) {
+      cls = ""; head = "语气从「" + a.tone + "」变成了「" + b.tone + "」，论证判断还是「" + cb[1] + "」";
+      small = (kind === "hot" && b.tone === "中性" ? "语气分平静、中性、激动三档：改写后情绪变多了，但还没到「激动」那一档。" : kind === "calm" && b.tone === "中性" ? "语气分平静、中性、激动三档：改写后情绪少了，但还没到「平静」那一档。" : "") + "体检看的是论证，不是语气。";
+    }
     else { cls = "same"; head = "语气和论证判断都没变：还是「" + b.tone + "」「" + cb[1] + "」"; small = kind === "calm" ? (a.tone === "激动" ? "改写不能删论点，贬损和绝对的说法还在，所以语气没被压下来；论证判断也没有因为换了说法而改变。" : "原文本来就比较平静，改写后变化不大。") : (a.tone === "激动" ? "原文本来就很激动，改写后变化不大。" : "改写后的语气变化还不够明显；论证判断没有变。"); }
+    // 改成激动但没判到“激动”：用数出来的句数把原因讲清楚（判断规则不为了演示去迁就感叹号，见 2026-12-02 离线验证：按感叹句占比定档会让真实回答的语气一致率变差）
+    if (kind === "hot" && b.tone !== "激动" && out.check.facts && out.check.facts.loud) small += " 改写稿里有 " + out.check.facts.loud + " 句以感叹号或问号结尾，但体检判「激动」看的是整篇有没有在发火、讥讽或攻击，光加感叹号只算情绪多了一些。";
     const chg = (moved, good) => h("span", { class: "chg" + (moved ? (good ? " yes" : " bad") : ""), text: moved ? "变了" : "没变" });
     const col = (title, r, isNew, f) => h("div", { class: "cmp-col" }, h("h3", { text: title }), h("dl", {},
       h("dt", { text: "语气" }), h("dd", {}, r.tone, isNew && chg(toneMoved, true)),
@@ -806,7 +825,7 @@
       h("dt", { text: "论证提醒" }), h("dd", { text: flagsOf(r) + " 条", title: "不算“情绪煽动”这一类" }),
       h("dt", { text: "结论" }), h("dd", { text: (VERDICT[r.verdict] || VERDICT["收藏"])[0] }),
       Array.isArray(r.tone_signals) && h("dt", { text: "带情绪的地方" }), Array.isArray(r.tone_signals) && h("dd", { text: r.tone_signals.length + " 处" }),
-      f && h("dt", { class: "counted", text: "感叹句和问句" }), f && h("dd", { class: "counted", text: f.loud + " 句" }),
+      f && h("dt", { class: "counted", text: "感叹句和问句" }), f && h("dd", { class: "counted", text: f.loud + " / " + f.n + " 句" }),
       f && h("dt", { class: "counted", text: "绝对化用词" }), f && h("dd", { class: "counted", text: f.absolute + " 处" })));
     const demo = out.rewriteDemo || out.check.demo;
     box.textContent = "";
@@ -1496,8 +1515,17 @@
     const full = await shareLink(S.report).catch(() => null);
     const link = full || (S.report.id ? location.origin + "/#r=" + S.report.id : "");
     if (!link) return toast("这篇太长，链接里放不下。可以截图分享");
-    try { await navigator.clipboard.writeText(link); toast(full ? "链接已复制：对方打开能看到落格、结论和标出的问题（不含原文）" : "链接已复制（只能在这台设备上打开）"); } catch (e) { window.prompt("复制这个链接：", link); }
+    const ok = full ? "链接已复制：对方打开能看到落格、结论和标出的问题（不含原文）" : "链接已复制（只能在这台设备上打开）";
+    try { await navigator.clipboard.writeText(link); toast(ok); } catch (e) { copyBox(link, ok); }
   });
+  // 剪贴板接口用不了（非 HTTPS、权限被拒、App 内置浏览器）：页面底部放一个已全选的输入框，先试旧的复制命令，不行就让用户自己复制
+  function copyBox(link, okMsg) {
+    let box = $("copy-box"); if (box) box.remove();
+    const inp = h("input", { type: "text", readonly: true, value: link, "aria-label": "报告链接" });
+    box = h("div", { class: "copy-box", id: "copy-box", role: "dialog", "aria-label": "复制报告链接" }, h("p", { id: "copy-say", text: "链接已选中，按 ⌘C 或 Ctrl+C 复制；手机上长按输入框选择“全选”再复制。" }), inp, h("button", { class: "btn tint small", type: "button", onclick: () => box.remove() }, "关闭"));
+    document.body.append(box); inp.focus(); inp.select(); inp.setSelectionRange(0, link.length);
+    try { if (document.execCommand && document.execCommand("copy")) { $("copy-say").textContent = okMsg + "。"; } } catch (e) {}
+  }
   $("pop-mask").addEventListener("click", closePop);
   $("tour-btn").addEventListener("click", () => tourShow(0));
   $("tour-end").addEventListener("click", tourEnd);
@@ -1675,8 +1703,8 @@
   // 平台网关对同时到达的请求有限流，页面初始化的几个请求偶尔会失败：失败了等一会儿自动重试，最多 3 次
   const retry = async (fn, n = 3) => { for (let k = 0; ; k++) { try { return await fn(); } catch (e) { if (k >= n - 1) throw e; await new Promise((ok) => setTimeout(ok, 700 * (k + 1) + Math.random() * 400)); } } };
   const getJSON = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
-  retry(() => api("/api/fallacies")).then((f) => { S.fallacies = f || {}; }).catch(() => {});
-  retry(() => api("/api/health")).then((hl) => {
+  const loadFallacies = () => retry(() => api("/api/fallacies")).then((f) => { S.fallacies = f || {}; }).catch(() => {});
+  retry(() => api("/api/health")).finally(() => setTimeout(loadFallacies, 300)).then((hl) => {
     S.health = hl; updateQuota(hl.left);
     if (hl.demo) {
       const b = $("demo-banner"); b.hidden = false; b.textContent = "";
