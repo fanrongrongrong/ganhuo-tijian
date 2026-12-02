@@ -714,3 +714,14 @@ button.kind::after, .kchip::after { content: "ⓘ"; margin-left: 4px; font-weigh
 .rtip { position: relative; margin: -2px 0 14px; padding: 12px 14px; border-radius: 10px; background: color-mix(in srgb, var(--blue) 8%, var(--card)); border: 1px solid color-mix(in srgb, var(--blue) 22%, transparent); font-size: 13.5px; color: var(--t2); }
 .rtip b { display: block; font-size: 13.5px; margin-bottom: 4px; color: var(--t1); }
 .rtip ol { margin: 0 0 8px 18px; padding: 0; display: grid; gap: 2px; }
+
+/* 标回知乎后的提示弹窗（要手动关） */
+.bm-done-mask { position: fixed; inset: 0; z-index: 9000; background: rgba(11, 18, 32, .42); display: grid; place-items: center; padding: 20px; animation: rise .3s var(--ease); }
+.bm-done { position: relative; width: min(440px, 100%); background: var(--card); border-radius: 14px; padding: 26px 26px 22px; box-shadow: 0 24px 60px rgba(0, 0, 0, .25); }
+.bm-done-x { position: absolute; top: 10px; right: 12px; border: 0; background: none; font-size: 24px; line-height: 1; color: var(--t4); cursor: pointer; padding: 4px; }
+.bm-done-h { font-size: 20px; font-weight: 700; color: var(--t1); margin-bottom: 8px; }
+.bm-done-n { font-size: 15px; color: var(--t2); line-height: 1.6; }
+.bm-done-n b { font-size: 22px; color: var(--blue); margin-right: 2px; }
+.bm-done-s { font-size: 13px; color: var(--t4); margin-top: 8px; line-height: 1.6; }
+.bm-done-act { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.bm-done-act .btn { text-decoration: none; }

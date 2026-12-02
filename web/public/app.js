@@ -1599,8 +1599,9 @@
     var al = item && item.querySelector(".ContentItem-time a,a[href*='/answer/']");
     var u = (al && al.href) || location.href;
     var hn = d.querySelector(".QuestionHeader-title") || d.querySelector(".Post-Title"), n = hn ? hn.innerText.trim() : d.title;
-    var id = Math.random().toString(36).slice(2, 10);
-    var w = W.open(O + "/#bm=" + encodeURIComponent(JSON.stringify({ t: t.slice(0, 6500), q: String(n || "").slice(0, 100), u: String(u).split("#")[0].split("?")[0], a: author.slice(0, 40), id: id })));
+    var id = Math.random().toString(36).slice(2, 10), wn = "ganhuo-" + id;
+    try { W.name = wn; } catch (e) {}
+    var w = W.open(O + "/#bm=" + encodeURIComponent(JSON.stringify({ t: t.slice(0, 6500), q: String(n || "").slice(0, 100), u: String(u).split("#")[0].split("?")[0], a: author.slice(0, 40), id: id, p: String(location.href).split("#")[0].slice(0, 300), wn: wn })));
     W.__ganhuoS = W.__ganhuoS || {}; W.__ganhuoS[id] = { root: el || d.body, w: w };
     var skip = function (c) { return /[\s“”"'「」『』‘’]/.test(c); };
     function clear(root) {
@@ -1696,15 +1697,32 @@
       const good = (r.strengths || []).map((s) => ({ t: "good", q: String(sents[s.i - 1] || "").replace(/[。！？!?…]+$/, ""), k: "写得好", tip: s.note, c: "#10875f" }));
       const nFlag = (r.flags || []).length, nHi = (r.flags || []).filter((f) => f.confidence !== "中").length;
       const why = cell[1] === "不评" ? [] : ["语气" + cell[0] + (r.tone_note ? "：" + r.tone_note : ""), "论证" + cell[1] + "：" + (nFlag ? "标出 " + nFlag + " 条论证问题" + (nHi < nFlag ? "（" + nHi + " 条把握高）" : "") : "没发现明显的论证问题")];
-      S.bmWait = from.id || "";
+      S.bmWait = from.id || ""; S.bmFrom = from;
       window.opener.postMessage({ type: "ganhuo", id: from.id || "", name: cell[1] === "不评" ? "玩笑，不评档" : CELLS[key][0], say: cell[1] === "不评" ? "这篇是玩笑或段子，不评论证" : CELLS[key][1], col: MARK_COL[cell[1]] || MARK_COL.一般, why, verdict: VERDICT[r.verdict] ? VERDICT[r.verdict][0] : "", reason: r.verdict_reason || "", items: flags.concat(tone, claims, good).filter((x) => x.q.length >= 4), link: location.href }, new URL(from.u).origin);
     } catch (e) {}
   }
   window.addEventListener("message", (e) => {
     if (!/^https:\/\/(www|zhuanlan)\.zhihu\.com$/.test(e.origin) || !e.data || e.data.type !== "ganhuo-hit" || e.data.id !== S.bmWait) return;
-    const { hit, total } = e.data;
-    toast(hit ? "已在知乎原文标出 " + hit + "/" + total + " 条" + (hit < total ? "，其余在这里看" : "") + "，切回去就能看到" : "知乎那一页没定位到对应句子，结果都在这里");
+    bmDone(e.data.hit, e.data.total, S.bmFrom || {});
   });
+  // 标回知乎之后弹一个要手动关的提示，带一个直接回到已标好那页的链接：
+  // 书签给知乎页起了名字（wn），链接只改 # 后面，知乎页不会刷新，标注都还在
+  function bmDone(hit, total, from) {
+    const old = $("bm-done"); if (old) old.remove();
+    const close = () => box.remove();
+    const back = from.p && from.wn
+      ? h("a", { class: "btn primary", href: from.p + "#ganhuo", target: from.wn, onclick: () => { try { if (window.opener) window.opener.focus(); } catch (x) {} } }, "回到知乎看标注 ›")
+      : h("button", { class: "btn primary", type: "button", onclick: () => { try { if (window.opener) window.opener.focus(); } catch (x) {} $("bm-done-tip").hidden = false; } }, "回到知乎看标注 ›");
+    const box = h("div", { class: "bm-done-mask", id: "bm-done" },
+      h("div", { class: "bm-done", role: "dialog", "aria-label": "已标回知乎原文" },
+        h("button", { class: "bm-done-x", type: "button", "aria-label": "关闭", onclick: close }, "×"),
+        h("div", { class: "bm-done-h", text: hit ? "已在知乎原文标好了" : "知乎原文里没定位到" }),
+        h("p", { class: "bm-done-n" }, hit ? h("b", { text: hit + " / " + total }) : null, hit ? " 条标在了你打开的那篇回答上" + (hit < total ? "，没定位到的在这份报告里看" : "") : "结果都在这份报告里，原文可能被知乎折叠或改动过"),
+        hit ? h("p", { class: "bm-done-s", text: "橙色是论证问题、玫红是情绪句、蓝色要核对、绿色写得好；只在你自己的浏览器里，别人看不到。" }) : null,
+        h("div", { class: "bm-done-act" }, hit ? back : null, h("button", { class: "btn tint", type: "button", onclick: close }, hit ? "先留在报告" : "知道了")),
+        h("p", { class: "bm-done-s", id: "bm-done-tip", hidden: true, text: "浏览器没让我切过去：手动切回知乎那个标签页就能看到。" })));
+    document.body.append(box);
+  }
   $("bm").href = "javascript:" + encodeURIComponent(BM.replace("ORIGIN", location.origin));
   $("bm").addEventListener("click", (e) => { e.preventDefault(); toast("别点它：按住，拖到浏览器顶部的收藏栏"); });
   // 拖不上去时的另一条路：下载一个书签文件，用浏览器的“导入书签”装进去
@@ -1806,7 +1824,7 @@
   if (bm) {
     try {
       const d = JSON.parse(decodeURIComponent(bm[1]));
-      S.fromPage = { u: /^https:\/\/(www|zhuanlan)\.zhihu\.com\//.test(String(d.u || "")) ? String(d.u).slice(0, 200) : "", a: String(d.a || "").slice(0, 40), id: String(d.id || "").replace(/[^a-z0-9]/g, "").slice(0, 12) };
+      S.fromPage = { u: /^https:\/\/(www|zhuanlan)\.zhihu\.com\//.test(String(d.u || "")) ? String(d.u).slice(0, 200) : "", a: String(d.a || "").slice(0, 40), id: String(d.id || "").replace(/[^a-z0-9]/g, "").slice(0, 12), p: /^https:\/\/(www|zhuanlan)\.zhihu\.com\//.test(String(d.p || "")) ? String(d.p).slice(0, 300) : "", wn: /^ganhuo-[a-z0-9]{1,12}$/.test(String(d.wn || "")) ? String(d.wn) : "" };
       $("src").value = String(d.t || "").slice(0, 7000); $("question").value = String(d.q || "").replace(/ - 知乎$/, "").slice(0, 100);
     } catch (e) { S.fromPage = null; }
     try { history.replaceState(null, "", location.pathname); } catch (e) {}
