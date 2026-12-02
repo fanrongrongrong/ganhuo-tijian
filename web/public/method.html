@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>它准不准 · 干货体检</title>
+<meta name="description" content="干货体检怎么测准确率、数字是什么意思、哪些情况容易判错。">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script src="/theme.js"></script>
+<style>
+  .m-wrap { max-width: 760px; margin: 0 auto; padding: 20px 16px 60px; }
+  .m-back { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; color: var(--blue); text-decoration: none; }
+  .m-wrap h1 { font-size: 26px; font-weight: 700; color: var(--t1); margin: 14px 0 6px; line-height: 1.4; }
+  .m-lead { font-size: 15px; color: var(--t3); line-height: 1.8; }
+  .m-sec { margin-top: 18px; padding: 18px 20px; background: var(--card); border-radius: 8px; box-shadow: var(--shadow); }
+  .m-sec h2 { font-size: 18px; font-weight: 700; color: var(--t1); margin-bottom: 10px; }
+  .m-sec p, .m-sec li { font-size: 14.5px; line-height: 1.8; color: var(--t2); }
+  .m-sec ul { padding-left: 1.2em; margin: 6px 0 0; display: grid; gap: 4px; }
+  .m-sec b { color: var(--t1); font-weight: 600; }
+  .m-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0 4px; }
+  .m-stat { padding: 12px 14px; border-radius: 8px; background: var(--fill); }
+  .m-stat strong { display: block; font-size: 28px; font-weight: 700; color: var(--blue); line-height: 1.2; }
+  .m-stat span { font-size: 13px; color: var(--t3); line-height: 1.6; }
+  .m-note { font-size: 13px; color: var(--t4); margin-top: 10px; line-height: 1.7; }
+  .m-case { border-left: 3px solid var(--red); padding: 2px 0 2px 12px; margin-top: 10px; }
+  .m-case b { display: block; }
+  .m-ks { float: right; width: 96px; height: 96px; margin: -8px -4px 0 8px; }
+  table.m-t { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+  .m-t th, .m-t td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); color: var(--t2); }
+  .m-t th { color: var(--t4); font-weight: 500; font-size: 13px; }
+  @media (max-width: 690px) { .m-wrap h1 { font-size: 21px; } .m-sec { padding: 14px; border-radius: 0; margin-left: -16px; margin-right: -16px; } .m-ks { width: 72px; height: 72px; } }
+</style>
+</head>
+<body>
+<main class="m-wrap">
+  <a class="m-back" href="/">‹ 回到干货体检</a>
+  <h1>它准不准：我们怎么测的，哪里会判错</h1>
+  <p class="m-lead">干货体检用 AI 判断一篇回答的语气和论证。AI 一定会判错，所以这里把测试方法、数字的意思和容易出错的情况都写出来，你可以自己判断信它几分。</p>
+
+  <section class="m-sec">
+    <img class="m-ks" src="/img/ks-meh.webp" alt="">
+    <h2>一句话结论</h2>
+    <p>在 96 篇真实知乎回答上，论证档位（扎实 / 一般 / 偏颇）和参照判断一致 <b>78%</b>。三次判断意见一致的时候，一致率到 <b>88%</b>；三次意见不一致的时候只有 <b>62%</b>，这时页面会提示“仅供参考”。</p>
+    <div class="m-stats">
+      <div class="m-stat"><strong>78%</strong><span>论证档位和参照一致（96 篇真实回答）</span></div>
+      <div class="m-stat"><strong>88%</strong><span>三次判断一致时的一致率（51 篇里对上 45 篇）</span></div>
+      <div class="m-stat"><strong>62%</strong><span>三次判断有分歧时（45 篇里对上 28 篇）</span></div>
+      <div class="m-stat"><strong>11 / 12</strong><span>同一篇只改语气、不改论据，论证档位不变</span></div>
+    </div>
+  </section>
+
+  <section class="m-sec">
+    <h2>怎么测的</h2>
+    <ul>
+      <li><b>真实回答 96 篇</b>：来自健康、教育、职场、理财等话题的知乎回答。每篇由一个更强的模型（Claude Sonnet）按同一套标准逐篇判断，作为参照。<b>参照不是标准答案</b>，它也是 AI，只是比我们线上用的模型更强、判得更细。</li>
+      <li><b>人工核对 20 篇</b>：队友逐篇读完、自己判断，和工具一致 16 篇。但我们写判断规则时参考过这 20 篇里的例子，所以这个数字偏乐观，只当方向参考。</li>
+      <li><b>模拟对照 48 篇</b>：我们自己写的“同一个观点、四种写法”（冷静 / 激动 × 论证扎实 / 偏颇）。论证扎实的 24 篇判对 23 篇，偏颇的 24 篇全部判对；只改语气的 12 对里，11 对论证档位没变，说明它看的是论证，不是语气。</li>
+      <li><b>每篇判三次</b>：线上每篇回答都让模型独立判三次，取中间的那一档。只判一次时一致率约 70%，判三次取中间档提到 78%。</li>
+    </ul>
+    <table class="m-t">
+      <tr><th>参照判断的分布</th><th>扎实</th><th>一般</th><th>偏颇</th></tr>
+      <tr><td>96 篇真实回答</td><td>17 篇</td><td>46 篇</td><td>33 篇</td></tr>
+    </table>
+    <p class="m-note">背景：论证质量本身就是一个有争议的判断。学术研究里，专家和 AI 评委在“论证是否合理”上的一致程度也只有中等（Krippendorff α 0.33 到 0.49）。所以 78% 不该被理解成“78% 的时候是对的”，而是“78% 的时候和一个更强的评委看法相同”。</p>
+  </section>
+
+  <section class="m-sec">
+    <h2>判错主要错在哪</h2>
+    <ul>
+      <li><b>偏宽，最常见</b>：参照认为“一般”（有可取之处、但个别地方说太满）的回答里，有 10 篇被我们判成了“扎实”。也就是说，工具说“扎实”的时候，你还是值得再看一眼。</li>
+      <li><b>偏严</b>：有 7 篇被判得比参照重，落到了“偏颇”。</li>
+      <li><b>偏颇基本抓得住</b>：参照判“偏颇”的 33 篇里，我们找回了 31 篇。</li>
+    </ul>
+    <div class="m-case"><b>真实漏判 1：例子反而支持另一个结论</b><p>一篇讲教育的回答，想证明“要尊重孩子的意愿”，可它举的故事里，其实是家长让孩子改了主意。这种问题要读完全篇才看得出来，逐句看每句都没毛病。我们后来加了“整篇结构检查”，但这一篇仍然没抓到。</p></div>
+    <div class="m-case"><b>真实漏判 2：只有成功者在现身说法</b><p>一篇健康类回答，靠坚持下来的人讲“后来怎么样了”来证明方法有效，可没坚持下来、没效果的人根本不会来写。这是典型的幸存者偏差，工具没点出来，还判成了“扎实”；队友认为应该是“偏颇”。</p></div>
+    <div class="m-case"><b>真实漏判 3：前后说法打架</b><p>一篇讲城市选择的回答，前面说二线城市的教育、医疗并不差，后面又说一线城市最值钱的就是教育资源。队友读完就看出来了，工具没抓到。</p></div>
+    <p class="m-note">这几处问题是队友人工核对时抓到的，一共 7 处结构问题，工具抓到 2 处，漏了 5 处。整篇结构上的毛病，是我们现在最弱的地方。</p>
+  </section>
+
+  <section class="m-sec">
+    <h2>这些情况要特别小心</h2>
+    <ul>
+      <li><b>反讽、段子、玩笑</b>：工具会尽量识别出来并标“不评”，但反讽写得像认真回答时，可能被当真去判。</li>
+      <li><b>很长的回答</b>：一次最多体检约 6000 字，超出的部分不看。</li>
+      <li><b>医学、法律、理财这类专业内容</b>：工具只看论证有没有超出论据，<b>不判断事实对不对</b>。它会把需要核对的数字和说法列出来，真假要你自己去查。</li>
+      <li><b>个人经历类回答</b>：作者只说“我自己是这样”，不算以偏概全；但如果把自己的经历推广到所有人，就会被提醒。</li>
+      <li><b>截图识别</b>：截图转文字偶尔会认错字，体检前扫一眼输入框里的原文。</li>
+      <li><b>同一篇再测一次，结果可能不同</b>：模型有随机性，同一篇判两次，论证档位大约九成一致。</li>
+    </ul>
+  </section>
+
+  <section class="m-sec">
+    <h2>我们做了什么来减少误判</h2>
+    <ul>
+      <li>每篇独立判三次取中间档，几次意见不一致时明确告诉你“仅供参考”。</li>
+      <li>每条论证提醒都先写“善意的理解”，再说“怎么补”，是提醒不是判错；把握一般的提醒会单独标出来。</li>
+      <li>先夸再提醒：写得好的地方也会标出来，避免只挑刺。</li>
+      <li>“换语气再测”：你可以把同一篇改成冷静或激动的语气再测一次，亲眼看看论证判断会不会跟着语气变。</li>
+      <li>每条提醒下面都能点“判错了”，我们会拿来改进。</li>
+    </ul>
+    <p class="m-note">评测脚本在项目仓库的 checkup/eval 目录里；真实回答原文受版权保护，不公开，只公开统计结果。数字最后更新：2026 年 11 月（判断规则第 9 版）。</p>
+  </section>
+</main>
+</body>
+</html>

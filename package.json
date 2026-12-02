@@ -1,0 +1,12 @@
+{
+  "name": "ganhuo-tijian",
+  "version": "1.0.0",
+  "private": true,
+  "description": "干货体检：把知乎回答的语气和论证分开判断",
+  "scripts": {
+    "start": "node web/server.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

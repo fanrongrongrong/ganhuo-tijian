@@ -1,0 +1,187 @@
+{
+ "以偏概全": {
+  "id": "hasty-generalization",
+  "definition": "从数量很少、代表性不足或来源单一的样本（包括个别故事、个人见证、只看到成功者），推出适用范围更广的一般结论。",
+  "boundary": "小样本可以提供线索或个案证据；问题在于把线索升级为总体结论。",
+  "covers": [
+   "hasty-generalization",
+   "anecdotal-evidence",
+   "testimonial",
+   "survivorship-bias"
+  ]
+ },
+ "因果跳跃": {
+  "id": "post-hoc",
+  "definition": "只因为 B 在 A 之后发生，或两者同时出现、一起变化，就断定 A 导致 B，没有排除巧合、反向因果或共同原因。",
+  "boundary": "先后和相关是因果的线索；若有机制、重复实验、对照或排除了共同原因，可以形成因果论证。",
+  "covers": [
+   "post-hoc",
+   "cum-hoc",
+   "false-cause",
+   "ignoring-common-cause"
+  ]
+ },
+ "类比不当": {
+  "id": "weak-analogy",
+  "definition": "用两个对象在表面或无关维度上的相似，推出它们在结论相关维度上也相似。",
+  "boundary": "类比主要用于说明、发现假设和扩展模型；强类比需要关键结构相似和独立验证。",
+  "covers": [
+   "weak-analogy",
+   "false-analogy"
+  ]
+ },
+ "稻草人": {
+  "id": "straw-man",
+  "definition": "把对方主张替换成更极端、更容易反驳的版本，或断章取义、把没说过的话安到对方头上，再攻击替换后的版本。",
+  "boundary": "如果对方确实提出了更强主张，引用原文就不构成稻草人；合理解释模糊主张也需说明依据。",
+  "covers": [
+   "straw-man",
+   "quote-mining",
+   "false-attribution"
+  ]
+ },
+ "人身攻击": {
+  "id": "ad-hominem-abusive",
+  "definition": "用对发言者人格、动机、身份、出身或“你自己也这样”的指责，替代对其主张和证据的回应。",
+  "boundary": "当证人的诚实性、感知能力或专业资格直接决定证言可信度时，人格和资格可以相关；但仍需具体说明关联。",
+  "covers": [
+   "ad-hominem-abusive",
+   "ad-hominem-circumstantial",
+   "tu-quoque",
+   "bulverism",
+   "genetic-fallacy",
+   "ergo-decedo",
+   "poisoning-the-well"
+  ]
+ },
+ "诉诸权威": {
+  "id": "appeal-to-false-authority",
+  "definition": "引用缺乏相关专业能力、可靠信息或独立性的权威来支持结论。",
+  "boundary": "跨学科专家也可能有一般推理能力；但支持专业结论时，仍需相关专长和证据。",
+  "covers": [
+   "appeal-to-false-authority",
+   "appeal-to-authority",
+   "courtiers-reply"
+  ]
+ },
+ "诉诸人数": {
+  "id": "appeal-to-popularity",
+  "definition": "因为很多人相信、购买或支持某观点，就把它当作结论为真或行为正确的充分理由。",
+  "boundary": "流行度可说明偏好、市场份额或社会接受度；在民主选择中，票数本身也可能是规则性证据。",
+  "covers": [
+   "appeal-to-popularity",
+   "bandwagon"
+  ]
+ },
+ "虚假两难": {
+  "id": "false-dilemma",
+  "definition": "把多个可选项压缩成两个互斥选项，并排除中间、混合、条件性或替代方案。",
+  "boundary": "真实决策有时只有两个法律或逻辑选项；关键在于是否证明穷尽性。",
+  "covers": [
+   "false-dilemma",
+   "false-balance",
+   "argument-to-moderation"
+  ]
+ },
+ "滑坡": {
+  "id": "slippery-slope",
+  "definition": "从一个初始变化推出一连串后果，却不证明每一中间步骤的概率、机制和可阻止措施。",
+  "boundary": "如果每一步都有机制、历史证据和较低阻断概率，连续后果论证可以成立；它就是风险预测，不是自动谬误。",
+  "covers": [
+   "slippery-slope"
+  ]
+ },
+ "偷换概念": {
+  "id": "equivocation",
+  "definition": "同一个词或短语在论证的不同位置表达不同含义，使前提看似连接，实际没有共享同一概念。",
+  "boundary": "自然语言会根据语境调整词义，不一定构成偷换；关键是词义变化是否承担了结论的桥接。",
+  "covers": [
+   "equivocation",
+   "ambiguous-middle-term",
+   "package-deal-fallacy"
+  ]
+ },
+ "循环论证": {
+  "id": "circular-reasoning",
+  "definition": "多个前提彼此依赖，形成一个没有外部起点的支持闭环。",
+  "boundary": "某些公理系统、定义网络或互相支持的证据集合可以自洽；问题是有没有独立锚点和可检验输入。",
+  "covers": [
+   "circular-reasoning",
+   "begging-the-question"
+  ]
+ },
+ "绝对化": {
+  "id": "sweeping-generalization",
+  "definition": "把一条有合理例外或适用范围的原则，说成没有例外的全称规则，或者转述时删掉“有些、可能、在某些条件下”这类限定。",
+  "boundary": "规范原则可以是绝对规则，但需要明确来源；经验规律通常有例外。",
+  "covers": [
+   "sweeping-generalization",
+   "suppressed-qualifier",
+   "overwhelming-exception",
+   "accident-fallacy"
+  ]
+ },
+ "只讲一面": {
+  "id": "cherry-picking",
+  "definition": "只挑支持结论的数据、例子或好处，不提同样相关的反面证据、代价或风险。",
+  "boundary": "针对性分析可以合理聚焦问题；但必须说明选择依据，并避免把事后选择当预注册检验。",
+  "covers": [
+   "cherry-picking",
+   "one-sided-assessment",
+   "cost-benefit-neglect",
+   "gish-gallop"
+  ]
+ },
+ "情绪煽动": {
+  "id": "appeal-to-emotion",
+  "definition": "用恐惧、同情、愤怒、羞耻或自豪等情绪取代对事实和推理的评估。",
+  "boundary": "情绪可以传达价值、痛苦和紧迫性，也能成为需要回应的证据；问题在于它是否被当作充分论证。",
+  "covers": [
+   "appeal-to-emotion",
+   "appeal-to-fear",
+   "appeal-to-pity"
+  ]
+ },
+ "统计误读": {
+  "id": "base-rate-neglect",
+  "definition": "误用数字和概率：忽略基准率、重复计算、把小概率或偶然波动当规律，导致判断严重偏高或偏低。",
+  "boundary": "基准率并非永远压过个案证据；精确评估应结合敏感度、特异度和先验概率。",
+  "covers": [
+   "base-rate-neglect",
+   "double-counting",
+   "inverse-gamblers-fallacy",
+   "gamblers-fallacy"
+  ]
+ },
+ "诉诸自然": {
+  "id": "appeal-to-nature",
+  "definition": "因为某事物天然、传统或“本来就是这样”，就推出它更好、更安全或应该如此。",
+  "boundary": "自然属性和现状会约束判断；问题在于没有给出价值前提或证据，就直接从“是这样”推出“应该这样”。",
+  "covers": [
+   "appeal-to-nature",
+   "is-ought",
+   "appeal-to-tradition",
+   "naturalistic-fallacy"
+  ]
+ },
+ "无法证伪": {
+  "id": "unfalsifiable-conspiracy",
+  "definition": "把结论说成怎样都对：反例、缺少证据都被解释成支持；或自己不拿证据，要求别人证明它错；或别人满足条件后又改标准。",
+  "boundary": "新证据可以合理提出新要求；关键是有没有说清什么结果能推翻这个结论。",
+  "covers": [
+   "unfalsifiable-conspiracy",
+   "heads-i-win-tails-you-lose",
+   "burden-of-proof-reversal",
+   "moving-the-goalposts"
+  ]
+ },
+ "事后诸葛": {
+  "id": "historians-fallacy",
+  "definition": "用后来才知道的结果，评判当时的人本该轻易预见，忽略他们当时能拿到的信息。",
+  "boundary": "当时能合理获得的信息和预警，仍然可以用来评价决策；后见之明适合用来总结经验。",
+  "covers": [
+   "historians-fallacy",
+   "hindsight-bias"
+  ]
+ }
+}
