@@ -1616,7 +1616,7 @@
       qq = qq.replace(/[。！？!?…，,；;：:]+$/, "");
       var lens = [qq.length, 40, 24, 14];
       for (var k = 0; k < lens.length; k++) {
-        var p = qq.slice(0, lens[k]); if (p.length < 6) continue;
+        var p = qq.slice(0, lens[k]); if (p.length < Math.min(6, qq.length) || p.length < 4) continue;
         var at = str.indexOf(p); if (at < 0) continue;
         var segs = [], cur = null;
         for (var x = at; x < at + p.length; x++) { var m = map[x]; if (cur && cur.n === m[0] && m[1] === cur.e) cur.e++; else { cur = { n: m[0], s: m[1], e: m[1] + 1 }; segs.push(cur); } }
@@ -1641,7 +1641,8 @@
       var head = mk("div", { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" });
       head.append(mk("b", { color: "#1772f6", fontSize: "15px" }, "干货体检"), closeBtn(function () { clear(root); }));
       card.append(head, mk("div", { fontSize: "12px", color: "#8590a6" }, "整篇落在"), mk("div", { fontSize: "22px", fontWeight: "700", color: x.col, lineHeight: "1.3" }, x.name), mk("div", { color: "#444", marginBottom: "4px" }, x.say));
-      if (x.verdict) card.append(mk("div", { margin: "2px 0 6px", color: "#444" }, x.verdict + (x.reason ? "：" + x.reason : "")));
+      if (x.why && x.why.length) { var wy = mk("div", { margin: "4px 0 6px", padding: "6px 10px", background: "#fafafa", borderRadius: "8px", fontSize: "13px", color: "#333" }); wy.append(mk("div", { fontSize: "12px", color: "#8590a6" }, "为什么在这一格")); x.why.forEach(function (l) { wy.append(mk("div", {}, l)); }); card.append(wy); }
+      if (x.verdict) card.append(mk("div", { margin: "2px 0 6px", color: "#646464", fontSize: "13px" }, "收不收藏：" + x.verdict + (x.reason ? "。" + x.reason : "")));
       var found = x.items.map(function (it, i) { return find(root, it.q, it.c, i + 1); });
       var hit = found.filter(Boolean).length, curI = -1;
       var bar = mk("div", { display: "flex", alignItems: "center", justifyContent: "space-between", background: "#f3f6fb", borderRadius: "8px", padding: "6px 10px", margin: "6px 0 4px", fontSize: "13px" });
@@ -1656,6 +1657,9 @@
       [["↑ 上一条", -1], ["下一条 ↓", 1]].forEach(function (b) { var bt = mk("button", { border: "1px solid #c9d8f5", background: "#fff", color: "#1772f6", borderRadius: "6px", padding: "1px 8px", marginLeft: "6px", cursor: "pointer", fontSize: "12.5px" }, b[0]); bt.onclick = function () { step(b[1]); }; nav.append(bt); });
       bar.append(mk("span", { color: "#333", fontWeight: "600" }, hit ? "原文已标出 " + hit + "/" + x.items.length + " 条" : "原文里没定位到"), hit ? nav : mk("span", {}));
       card.append(bar);
+      var cnt = {}, NAMES = { flag: "论证问题", tone: "情绪句", claim: "要核对", good: "写得好" };
+      x.items.forEach(function (it) { cnt[it.t] = (cnt[it.t] || 0) + 1; });
+      card.append(mk("div", { fontSize: "12px", color: "#646464", margin: "0 0 4px 2px" }, ["flag", "tone", "claim", "good"].filter(function (k) { return cnt[k]; }).map(function (k) { return NAMES[k] + " " + cnt[k]; }).join(" · ")));
       x.items.forEach(function (it, i) {
         var row = mk("div", { display: "flex", gap: "8px", padding: "6px 4px", margin: "2px 0", borderRadius: "8px", cursor: "pointer" });
         row.onmouseenter = function () { row.style.background = "#f6f8fb"; }; row.onmouseleave = function () { row.style.background = ""; };
@@ -1685,10 +1689,15 @@
       if (!window.opener || !from || !from.u || !d || !d.result) return;
       const r = d.result, cell = cellOf(r), sents = d.sents || [], key = cell.join("|");
       const rank = (f) => (f.confidence === "中" ? 1 : 0);
-      const flags = (r.flags || []).slice().sort((a, b) => rank(a) - rank(b)).map((f) => ({ q: String(f.quote || sents[f.i - 1] || ""), k: f.kind + (f.confidence === "中" ? "（可再看看）" : ""), tip: f.note, c: "#e8590c" }));
-      const good = (r.strengths || []).map((s) => ({ q: String(sents[s.i - 1] || "").replace(/[。！？!?…]+$/, ""), k: "写得好", tip: s.note, c: "#10875f" }));
+      // 就地标注不设上限：论证问题、情绪句、要核对的说法、写得好的句子全部标回原文
+      const flags = (r.flags || []).slice().sort((a, b) => rank(a) - rank(b)).map((f) => ({ t: "flag", q: String(f.quote || sents[f.i - 1] || ""), k: f.kind + (f.confidence === "中" ? "（可再看看）" : ""), tip: f.note + (f.fix ? "。怎么补：" + f.fix : ""), c: "#e8590c" }));
+      const tone = (r.tone_signals || []).map((s) => ({ t: "tone", q: String(s.quote || ""), k: "情绪：" + (s.type || "情绪词"), tip: "这里是语气，不是理由", c: "#c2255c" }));
+      const claims = (r.claims || []).map((c) => ({ t: "claim", q: String(c.text || sents[c.i - 1] || ""), k: "要核对", tip: c.check ? "查什么：" + c.check : "工具不判断事实对不对，自己核一下", c: "#1772f6" }));
+      const good = (r.strengths || []).map((s) => ({ t: "good", q: String(sents[s.i - 1] || "").replace(/[。！？!?…]+$/, ""), k: "写得好", tip: s.note, c: "#10875f" }));
+      const nFlag = (r.flags || []).length, nHi = (r.flags || []).filter((f) => f.confidence !== "中").length;
+      const why = cell[1] === "不评" ? [] : ["语气" + cell[0] + (r.tone_note ? "：" + r.tone_note : ""), "论证" + cell[1] + "：" + (nFlag ? "标出 " + nFlag + " 条论证问题" + (nHi < nFlag ? "（" + nHi + " 条把握高）" : "") : "没发现明显的论证问题")];
       S.bmWait = from.id || "";
-      window.opener.postMessage({ type: "ganhuo", id: from.id || "", name: cell[1] === "不评" ? "玩笑，不评档" : CELLS[key][0], say: cell[1] === "不评" ? "这篇是玩笑或段子，不评论证" : CELLS[key][1], col: MARK_COL[cell[1]] || MARK_COL.一般, verdict: VERDICT[r.verdict] ? VERDICT[r.verdict][0] : "", reason: r.verdict_reason || "", items: flags.concat(good).filter((x) => x.q.length >= 4).slice(0, 10), link: location.href }, new URL(from.u).origin);
+      window.opener.postMessage({ type: "ganhuo", id: from.id || "", name: cell[1] === "不评" ? "玩笑，不评档" : CELLS[key][0], say: cell[1] === "不评" ? "这篇是玩笑或段子，不评论证" : CELLS[key][1], col: MARK_COL[cell[1]] || MARK_COL.一般, why, verdict: VERDICT[r.verdict] ? VERDICT[r.verdict][0] : "", reason: r.verdict_reason || "", items: flags.concat(tone, claims, good).filter((x) => x.q.length >= 4), link: location.href }, new URL(from.u).origin);
     } catch (e) {}
   }
   window.addEventListener("message", (e) => {
