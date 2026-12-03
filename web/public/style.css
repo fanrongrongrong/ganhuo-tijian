@@ -15,7 +15,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #000000; --card: #191b1f; --fill: #212429; --line: #282b30; --line2: #3a3e45;
-    --t1: #ffffff; --t2: #c2c6cf; --t3: #c2c6cf; --t4: #9196a1; --t5: #9196a1; --t6: #5a5e66;
+    --t1: #ffffff; --t2: #d6d9de; --t3: #b0b5bd; --t4: #8b909a; --t5: #6e737c; --t6: #5a5e66;
     --blue: #558eff; --blue-h: #6f9fff; --link: #7c9bd6;
     --red: #e0605d; --orange: #f77a31; --green: #16b89b; --purple: #8a80ff; --pink: #fa778f; --gold: #fa9d14;
     --shadow: 0 1px 3px 0 rgba(0, 0, 0, .1);
@@ -26,7 +26,7 @@
 }
 :root[data-theme="dark"] {
   --bg: #000000; --card: #191b1f; --fill: #212429; --line: #282b30; --line2: #3a3e45;
-  --t1: #ffffff; --t2: #c2c6cf; --t3: #c2c6cf; --t4: #9196a1; --t5: #9196a1; --t6: #5a5e66;
+  --t1: #ffffff; --t2: #d6d9de; --t3: #b0b5bd; --t4: #8b909a; --t5: #6e737c; --t6: #5a5e66;
   --blue: #558eff; --blue-h: #6f9fff; --link: #7c9bd6;
   --red: #e0605d; --orange: #f77a31; --green: #16b89b; --purple: #8a80ff; --pink: #fa778f; --gold: #fa9d14;
   --shadow: 0 1px 3px 0 rgba(0, 0, 0, .1);
@@ -682,3 +682,35 @@ details.facts .facts-row { margin-top: 8px; }
 /* 原文点一句的弹窗：去知乎搜这句 / 复制这句 */
 .pop-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .pop-acts .btn { text-decoration: none; }
+
+/* 结论卡层级（V1.7）：格子名最大，收不收藏降成小标签，先看这几句是主要行动点，其余收进“怎么判的” */
+.vhead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 2px 0 6px; }
+.vcell { font-size: 30px; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; animation: rise .45s var(--ease); }
+.vcell.c-偏颇 { color: var(--red); } .vcell.c-一般 { color: var(--gold); } .vcell.c-扎实 { color: var(--green); } .vcell.c-不评 { color: var(--t4); }
+.vaxis { font-size: 13px; color: var(--t4); }
+.vtag.small { font-size: 14px; gap: 5px; padding: 1px 10px 1px 8px; border-radius: 999px; background: var(--fill); color: var(--t2); }
+.vtag.small .ic { width: 15px; height: 15px; }
+.vtag.small.v-act .ic { color: var(--green); } .vtag.small.v-keep .ic { color: var(--blue); } .vtag.small.v-skip .ic { color: var(--t4); }
+.verdict .reason { font-size: 16px; color: var(--t2); line-height: 1.65; }
+.look { margin: 14px 0 4px; }
+.look-h { font-size: 13px; font-weight: 600; color: var(--t2); margin-bottom: 6px; }
+.look-i { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: baseline; width: 100%; text-align: left; border: 0; background: var(--fill); border-radius: 8px; padding: 8px 12px; margin-top: 6px; cursor: pointer; font: inherit; color: var(--t2); border-left: 3px solid var(--orange); transition: background-color .2s; }
+.look-i.good { border-left-color: var(--green); }
+.look-i:hover { background: color-mix(in srgb, var(--blue) 8%, var(--fill)); }
+.look-k { font-size: 13px; font-weight: 600; color: var(--orange); white-space: nowrap; }
+.look-i.good .look-k { color: var(--green); }
+.look-q { font-size: 14px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.look-n { font-size: 12px; color: var(--blue); white-space: nowrap; }
+.ks-say.mini { background: none; padding: 0; margin: 12px 0 0; gap: 8px; }
+.ks-say.mini img { width: 40px; height: 40px; }
+.ks-say.mini p { font-size: 13.5px; color: var(--t3); }
+.how-judged .comp { margin-top: 10px; padding-top: 0; border-top: 0; }
+.how-judged .facts { border-top: 0; padding-top: 0; }
+.how-judged .facts > summary { display: none; }
+.verdict .meta-line { font-size: 12px; color: var(--t5); }
+/* 能点的地方要看得出来能点 */
+button.kind::after, .kchip::after { content: "ⓘ"; margin-left: 4px; font-weight: 400; opacity: .7; }
+.text-tip.top { margin: -4px 0 10px; font-size: 12.5px; color: var(--t4); }
+.rtip { position: relative; margin: -2px 0 14px; padding: 12px 14px; border-radius: 10px; background: color-mix(in srgb, var(--blue) 8%, var(--card)); border: 1px solid color-mix(in srgb, var(--blue) 22%, transparent); font-size: 13.5px; color: var(--t2); }
+.rtip b { display: block; font-size: 13.5px; margin-bottom: 4px; color: var(--t1); }
+.rtip ol { margin: 0 0 8px 18px; padding: 0; display: grid; gap: 2px; }

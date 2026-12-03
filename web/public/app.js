@@ -581,13 +581,17 @@
   function renderVerdict(r, { has, started, last, final }) {
     const v = $("verdict"), show = has("verdict");
     const demo = final && S.report && S.report.demo;
-    const sig = [show ? r.verdict : "", show && r.caution ? 1 : 0, final ? 1 : 0, demo || ""].join("|");
+    const hasCell = show && r.reasoning && r.tone;
+    const sig = [show ? r.verdict : "", show && r.caution ? 1 : 0, final ? 1 : 0, demo || "", hasCell ? r.tone + r.reasoning : ""].join("|");
     if (sig !== S.vSig) {
       S.vSig = sig; v.textContent = ""; S.vRef = {};
       if (show && !S.authorRun) {
         const [label, cls, ic] = VERDICT[r.verdict] || VERDICT["收藏"];
+        // 第一眼看的是格子名（和六格一致），收不收藏降成小标签
+        const cell = hasCell ? cellOf(r) : null, nm = cell ? (cell[1] === "不评" ? "玩笑，不评档" : CELLS[cell.join("|")][0]) : "";
         v.append(h("div", { class: "k", text: "体检结论" }),
-          h("div", { class: "tagline" }, h("span", { class: "vtag " + cls }, icon(ic), label),
+          cell && h("div", { class: "vhead" }, h("span", { class: "vcell c-" + cell[1], text: nm }), h("span", { class: "vaxis", text: "语气" + cell[0] + " · 论证" + cell[1] })),
+          h("div", { class: "tagline" }, h("span", { class: "vtag " + cls + (cell ? " small" : "") }, icon(ic), label),
             r.caution && h("span", { class: "pill warn", text: "有可取之处，但论证偏颇，别全信" }),
             demo && h("span", { class: "pill demo", text: demo === "replay" ? "演示：回放保存的真实结果" : "演示：假数据，别当真" })),
           S.vRef.reason = h("p", { class: "reason" }));
@@ -595,7 +599,11 @@
       if (S.authorRun) v.append(h("div", { class: "k", text: "答主发表前自查" }));
       S.vRef.sumText = h("span"); S.vRef.sum = h("p", { class: "sum" }, h("i", { text: "这篇在讲：" }), S.vRef.sumText);
       v.append(S.vRef.sum);
-      if (final) put(v, S.authorRun ? authorList(r) : kanshan(r), composition(r), factsRow(S.report && S.report.facts, r), metaLine());
+      if (final && S.authorRun) put(v, authorList(r), composition(r), factsRow(S.report && S.report.facts, r), metaLine());
+      if (final && !S.authorRun) {
+        const fr = factsRow(S.report && S.report.facts, r); if (fr) fr.open = true;
+        put(v, lookFirst(r), kanshan(r), h("details", { class: "how-judged fold plain" }, h("summary", { text: "怎么判的（句子比例、数得出来的几项）" }), composition(r), fr), metaLine());
+      }
     }
     if (S.vRef.reason) { S.vRef.reason.textContent = started("verdict_reason") ? r.verdict_reason : ""; S.vRef.reason.hidden = !S.vRef.reason.textContent; S.vRef.reason.classList.toggle("typing", !final && last === "verdict_reason"); }
     S.vRef.sumText.textContent = r.summary || ""; S.vRef.sum.hidden = !(started("summary") && r.summary); S.vRef.sum.classList.toggle("typing", !final && last === "summary");
@@ -607,7 +615,20 @@
       : r.reasoning === "扎实" ? ["good", "论据撑得住结论，可以放心参考。"]
       : r.reasoning === "不评" ? ["sway", "这篇是玩笑或段子，不评论证。"]
       : ["meh", "有可取的地方，但个别结论说得太满。"];
-    return h("div", { class: "ks-say" }, h("img", { src: "/img/ks-" + img + ".webp", alt: "", width: 96, height: 96 }), h("p", {}, h("b", { text: "刘看山：" }), say));
+    return h("div", { class: "ks-say mini" }, h("img", { src: "/img/ks-" + img + ".webp", alt: "", width: 96, height: 96 }), h("p", {}, h("b", { text: "刘看山：" }), say));
+  }
+
+  // 读者的主要行动点：把握高的前 3 条提醒（没有提醒就列写得好的），点一下跳到原文那一句
+  function lookFirst(r) {
+    const cut = (t, n = 26) => { t = String(t || "").replace(/[。.；;，,\s]+$/, ""); return t.length > n ? t.slice(0, n) + "…" : t; };
+    const at = (i) => () => { const el = S.sentEls[i - 1]; if (el) { go(el); flash(el); } };
+    const flags = (r.flags || []).slice().sort((a, b) => (a.confidence === "中") - (b.confidence === "中")).slice(0, 3);
+    const rows = flags.length ? flags.map((f) => ({ i: f.i, k: f.kind, q: f.quote || S.sents[f.i - 1], c: "flag" }))
+      : (r.strengths || []).slice(0, 3).map((s) => ({ i: s.i, k: "写得好", q: S.sents[s.i - 1], c: "good" }));
+    if (!rows.length) return null;
+    return h("div", { class: "look" }, h("div", { class: "look-h", text: flags.length ? "先看这几句" : "写得好的几句" }),
+      rows.map((x) => h("button", { class: "look-i " + x.c, type: "button", onclick: at(x.i) },
+        h("span", { class: "look-k", text: x.k }), h("span", { class: "look-q", text: "“" + cut(x.q) + "”" }), h("span", { class: "look-n", text: "第 " + x.i + " 句 ›" }))));
   }
 
   // 答主发表前自查：判断和读者模式完全一样（同一套规则、判三次取共识），只是把结果整理成“发之前改什么”
@@ -972,7 +993,7 @@
     S.ctl = new AbortController(); S.isUrl = d.mode === "url";
     const typedQ = $("question").value.trim();
     const from = S.fromPage; S.fromPage = null;
-    const head = $("src").value.replace(/\s+/g, " ").trim(); S.source = { title: S.isUrl ? "正在打开这篇知乎内容…" : typedQ || "“" + head.slice(0, 22) + (head.length > 22 ? "…”" : "”"), meta: S.isUrl ? "" : from ? "来自你打开的知乎页面" : S.fromShots ? "来自你上传的截图（文字在你的设备上识别）" : "直接粘贴的正文", url: !S.isUrl && from ? from.u : "" };
+    const head = $("src").value.replace(/\s+/g, " ").trim(); S.source = { title: S.isUrl ? "正在打开这篇知乎内容…" : typedQ || "“" + head.slice(0, 22) + (head.length > 22 ? "…”" : "”"), meta: S.isUrl ? "" : from ? "来自知乎" + (from.a ? " · " + from.a : "") + " · 开头“" + head.slice(0, 18) + (head.length > 18 ? "…" : "") + "”" : S.fromShots ? "来自你上传的截图（文字在你的设备上识别）" : "直接粘贴的正文", url: !S.isUrl && from ? from.u : "" };
     S.fromShots = false;
     const player = S.player = makePlayer((data) => paint(data, false));
     setPhase("running"); renderSource(); buildMatrix("pending"); buildStepper();
@@ -988,7 +1009,7 @@
         S.tip = "一般半分钟到一分半"; setStep(2, "正在读全文…"); setBar(0.15);
       }
       const tkey = await textKey(text, question), known = loadReport(LS.get("ck:t:" + tkey) || "");
-      if (known) { player.clear(); showReport({ ...known, cached: true, local: true }); if (from) sendBack(known, from.u); return; }
+      if (known) { player.clear(); showReport({ ...known, cached: true, local: true }); if (from) sendBack(known, from); return; }
       const onEv = (ev, data) => {
         if (ev === "meta") { if (S.sentEls.length) return; buildText(data.sents); window.CTScan && CTScan.begin(data.sents); paint({ result: emptyResult(data.sents.length), keys: [], labelsDone: 0 }, false); }
         else if (ev === "think") { setStep(2, "正在逐句分析，通常半分钟到一分半…"); }
@@ -1003,7 +1024,7 @@
       }
       await player.drain();
       if (S.phase !== "running") return;
-      showReport(final); saveReport(final, tkey); if (from) sendBack(final, from.u);
+      showReport(final); saveReport(final, tkey); if (from) sendBack(final, from);
     } catch (e) {
       player.clear(); setPhase("idle");
       if (e.name !== "AbortError") showError(e);
@@ -1019,11 +1040,20 @@
     if (d.local && d.source) S.source = d.source;          // 浏览器里存的，已经是整理好的标题和说明
     else if (d.source) S.source = sourceOf(d.source);
     else if (!S.source) S.source = { title: d.question || "体检报告", meta: "直接粘贴的正文" };
-    setPhase("done"); renderSource(); paint({ result: d.result }, true); updateQuota(d.left);
+    setPhase("done"); renderSource(); paint({ result: d.result }, true); updateQuota(d.left); reportTip();
     if (window.CTScan && CTScan.active()) CTScan.finish(d.result);
     const am = argMap(d.result); $("amap").textContent = ""; if (am) $("amap").append(am); $("card-map").hidden = !am;
     if (!d.shared) $("share-note").hidden = true;
     try { if (d.id) history.replaceState(null, "", "#r=" + d.id); else if (!d.shared) history.replaceState(null, "", location.pathname); } catch (e) {}
+  }
+  // 第一次看到报告时提示哪些地方能点（只出现一次，点“知道了”就不再出现）
+  function reportTip() {
+    const old = $("rtip"); if (old) old.remove();
+    if (S.authorRun || S.tour != null || LS.get("ck:rtip")) return;
+    const box = h("div", { class: "rtip", id: "rtip", role: "note" }, h("b", { text: "这几处都能点：" }),
+      h("ol", {}, h("li", { text: "「先看这几句」：点一下，跳到原文那一句" }), h("li", { text: "橙色的问题名（比如「绝对化」ⓘ）：点开看它是什么、什么时候不算" }), h("li", { text: "原文的每一句、上面的全文一览条：点一下看说明或跳过去" })),
+      h("button", { class: "btn tint small", type: "button", onclick: () => { LS.set("ck:rtip", 1); box.remove(); } }, "知道了"));
+    $("verdict-card").prepend(box);
   }
   async function openReport(id) {
     try {
@@ -1535,65 +1565,137 @@
   // 体检完，结果页用 postMessage 把结论传回知乎那一页（只接受本站发来的消息），书签在原文上就地标出问题句和写得好的句子，
   // 右上角放一张结论小卡片。整段函数转成字符串装进书签里，所以函数里不能用外面的变量。
   function bookmarklet(O) {
-    var d = document, s = String(window.getSelection() || "").trim(), f = function (c) { return d.querySelector(c); };
-    var el = f(".QuestionAnswer-content .RichContent-inner") || f(".AnswerCard .RichContent-inner") || f(".Post-RichTextContainer") || f(".Post-RichText") || f(".RichContent-inner");
+    var d = document, W = window, sel = W.getSelection(), s = String(sel || "").trim();
+    var Q = ".RichContent-inner,.Post-RichTextContainer,.Post-RichText";
+    var css = function (e, o) { for (var k in o) e.style[k] = o[k]; return e; };
+    var mk = function (tag, o, txt) { var e = css(d.createElement(tag), o || {}); if (txt != null) e.textContent = txt; return e; };
+    var CARD = { position: "fixed", top: "72px", right: "20px", width: "330px", maxWidth: "calc(100vw - 40px)", maxHeight: "74vh", overflow: "auto", zIndex: "2147483647", background: "#fff", color: "#1a1a1a", borderRadius: "12px", boxShadow: "0 8px 28px rgba(0,0,0,.18)", padding: "14px 16px", font: "14px/1.6 -apple-system,'PingFang SC',sans-serif" };
+    var closeBtn = function (f) { var x = mk("button", { border: "0", background: "none", fontSize: "20px", lineHeight: "1", cursor: "pointer", color: "#8590a6", padding: "0 2px" }, "×"); x.title = "关闭"; x.onclick = f; return x; };
+    function note(msg) {
+      var c = d.getElementById("ganhuo-card"); if (c) c.remove();
+      c = mk("div", CARD); c.id = "ganhuo-card";
+      var hd = mk("div", { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" });
+      hd.append(mk("b", { color: "#1772f6", fontSize: "15px" }, "干货体检"), closeBtn(function () { c.remove(); }));
+      c.append(hd, mk("div", { color: "#333" }, msg)); d.body.append(c);
+      setTimeout(function () { if (c.isConnected) c.remove(); }, 7000);
+    }
+    var el = null;
+    if (s.length > 40 && sel.rangeCount) { var a0 = sel.getRangeAt(0).commonAncestorContainer; a0 = a0.nodeType === 1 ? a0 : a0.parentNode; el = (a0.closest && a0.closest(Q)) || null; }
+    if (!el) {
+      var mid = innerHeight / 2, best = 1e9;
+      d.querySelectorAll(Q).forEach(function (e) { var r = e.getBoundingClientRect(); if (!r.height || r.bottom < 0 || r.top > innerHeight) return; var dist = r.top > mid ? r.top - mid : r.bottom < mid ? mid - r.bottom : 0; if (dist < best) { best = dist; el = e; } });
+    }
+    if (!el) el = d.querySelector(Q);
+    var rc = el && el.closest(".RichContent");
+    if (!s && rc && rc.classList.contains("is-collapsed")) {
+      var more = rc.querySelector(".ContentItem-more"); if (more) more.click();
+      note("这篇回答刚才是收起的，已经帮你点开全文。再点一次“体检这篇”就能体检整篇。"); return;
+    }
     var t = s.length > 40 ? s : (el ? el.innerText.trim() : "");
-    if (!t || t.length < 20) { alert("没找到正文。先用鼠标选中要体检的文字，再点一次这个书签。"); return; }
-    var hn = f(".QuestionHeader-title") || f(".Post-Title"), n = hn ? hn.innerText.trim() : d.title;
-    var w = window.open(O + "/#bm=" + encodeURIComponent(JSON.stringify({ t: t.slice(0, 6500), q: String(n || "").slice(0, 100), u: location.href.split("#")[0].split("?")[0] })));
-    var root = el || d.body, css = function (e, o) { for (var k in o) e.style[k] = o[k]; return e; }, mk = function (tag, o, txt) { var e = css(d.createElement(tag), o || {}); if (txt != null) e.textContent = txt; return e; };
-    function clear() { var c = d.getElementById("ganhuo-card"); if (c) c.remove(); d.querySelectorAll("mark[data-ganhuo]").forEach(function (m) { m.replaceWith(d.createTextNode(m.textContent)); }); root.normalize(); }
-    function find(q) {
-      var lens = [q.length, 30, 20, 12];
-      for (var i = 0; i < lens.length; i++) {
-        var p = q.slice(0, lens[i]); if (p.length < 6) continue;
-        var tw = d.createTreeWalker(root, NodeFilter.SHOW_TEXT), nd;
-        while ((nd = tw.nextNode())) { var at = nd.nodeValue.indexOf(p); if (at >= 0 && !(nd.parentNode && nd.parentNode.closest && nd.parentNode.closest("mark[data-ganhuo]"))) { var r = d.createRange(); r.setStart(nd, at); r.setEnd(nd, at + p.length); return r; } }
+    if (!t || t.length < 20) { note("没找到正文。先把要体检的回答滚到屏幕中间，或者用鼠标选中要体检的文字，再点一次这个书签。"); return; }
+    var item = el && el.closest(".ContentItem,.Post-content,article");
+    var au = item && item.querySelector(".AuthorInfo-name,.AuthorInfo meta[itemprop=name]");
+    var author = au ? String(au.content || au.innerText || "").trim() : "";
+    var al = item && item.querySelector(".ContentItem-time a,a[href*='/answer/']");
+    var u = (al && al.href) || location.href;
+    var hn = d.querySelector(".QuestionHeader-title") || d.querySelector(".Post-Title"), n = hn ? hn.innerText.trim() : d.title;
+    var id = Math.random().toString(36).slice(2, 10);
+    var w = W.open(O + "/#bm=" + encodeURIComponent(JSON.stringify({ t: t.slice(0, 6500), q: String(n || "").slice(0, 100), u: String(u).split("#")[0].split("?")[0], a: author.slice(0, 40), id: id })));
+    W.__ganhuoS = W.__ganhuoS || {}; W.__ganhuoS[id] = { root: el || d.body, w: w };
+    var skip = function (c) { return /[\s“”"'「」『』‘’]/.test(c); };
+    function clear(root) {
+      var c = d.getElementById("ganhuo-card"); if (c) c.remove();
+      d.querySelectorAll("sup[data-ganhuo]").forEach(function (m) { m.remove(); });
+      d.querySelectorAll("mark[data-ganhuo]").forEach(function (m) { m.replaceWith(d.createTextNode(m.textContent)); });
+      if (root) root.normalize();
+    }
+    function find(root, q, col, no) {
+      var map = [], str = "", tw = d.createTreeWalker(root, NodeFilter.SHOW_TEXT), nd;
+      while ((nd = tw.nextNode())) { if (nd.parentNode && nd.parentNode.closest && nd.parentNode.closest("#ganhuo-card,sup[data-ganhuo]")) continue; var v = nd.nodeValue; for (var i = 0; i < v.length; i++) { if (skip(v[i])) continue; str += v[i]; map.push([nd, i]); } }
+      var qq = ""; for (var j = 0; j < q.length; j++) if (!skip(q[j])) qq += q[j];
+      qq = qq.replace(/[。！？!?…，,；;：:]+$/, "");
+      var lens = [qq.length, 40, 24, 14];
+      for (var k = 0; k < lens.length; k++) {
+        var p = qq.slice(0, lens[k]); if (p.length < 6) continue;
+        var at = str.indexOf(p); if (at < 0) continue;
+        var segs = [], cur = null;
+        for (var x = at; x < at + p.length; x++) { var m = map[x]; if (cur && cur.n === m[0] && m[1] === cur.e) cur.e++; else { cur = { n: m[0], s: m[1], e: m[1] + 1 }; segs.push(cur); } }
+        var marks = [];
+        for (var y = segs.length - 1; y >= 0; y--) {
+          var g = segs[y], r = d.createRange(); r.setStart(g.n, g.s); r.setEnd(g.n, g.e);
+          var mm = css(d.createElement("mark"), { background: col + "38", borderBottom: "3px solid " + col, color: "inherit", padding: "0 1px", borderRadius: "2px", cursor: "pointer" });
+          mm.setAttribute("data-ganhuo", String(no));
+          try { r.surroundContents(mm); marks.unshift(mm); } catch (e) {}
+        }
+        if (!marks.length) return null;
+        var sup = css(d.createElement("sup"), { display: "inline-block", minWidth: "16px", height: "16px", lineHeight: "16px", borderRadius: "8px", background: col, color: "#fff", fontSize: "11px", fontWeight: "700", textAlign: "center", margin: "0 2px", verticalAlign: "super", fontStyle: "normal" });
+        sup.textContent = String(no); sup.setAttribute("data-ganhuo", String(no)); marks[0].parentNode.insertBefore(sup, marks[0]);
+        return marks;
       }
       return null;
     }
-    function show(x) {
-      clear();
-      var card = mk("div", { position: "fixed", top: "72px", right: "20px", width: "300px", maxHeight: "70vh", overflow: "auto", zIndex: "2147483647", background: "#fff", color: "#1a1a1a", borderRadius: "12px", boxShadow: "0 8px 28px rgba(0,0,0,.18)", padding: "14px 16px", font: "14px/1.6 -apple-system,'PingFang SC',sans-serif" });
-      card.id = "ganhuo-card";
-      var head = mk("div", { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" });
-      head.append(mk("b", { color: "#1772f6", fontSize: "15px" }, "干货体检"));
-      var x0 = mk("button", { border: "0", background: "none", fontSize: "18px", cursor: "pointer", color: "#8590a6" }, "×"); x0.onclick = clear; head.append(x0);
-      card.append(head, mk("div", { fontSize: "12px", color: "#8590a6" }, "整篇落在"), mk("div", { fontSize: "22px", fontWeight: "700", color: x.col }, x.name), mk("div", { color: "#444", marginBottom: "6px" }, x.say));
-      if (x.verdict) card.append(mk("div", { margin: "4px 0 8px", color: "#444" }, x.verdict + (x.reason ? "：" + x.reason : "")));
-      var hit = 0;
-      x.items.forEach(function (it) {
-        var r = find(it.q); if (!r) return; hit++;
-        var m = css(d.createElement("mark"), { background: it.c + "33", borderBottom: "2px solid " + it.c, color: "inherit", padding: "0 1px", borderRadius: "2px", cursor: "help" });
-        m.setAttribute("data-ganhuo", "1"); m.title = it.k + "：" + it.tip;
-        try { r.surroundContents(m); } catch (e) { return; }
-        var row = mk("div", { borderLeft: "3px solid " + it.c, padding: "2px 0 2px 8px", margin: "6px 0", cursor: "pointer" });
-        row.append(mk("div", { fontSize: "12px", fontWeight: "600", color: it.c }, it.k), mk("div", { fontSize: "13px", color: "#333" }, "“" + it.q.slice(0, 30) + (it.q.length > 30 ? "…" : "") + "”"), mk("div", { fontSize: "12.5px", color: "#646464" }, it.tip));
-        row.onclick = function () { m.scrollIntoView({ block: "center", behavior: "smooth" }); css(m, { outline: "2px solid " + it.c }); setTimeout(function () { m.style.outline = ""; }, 1200); };
-        card.append(row);
+    function pulse(m, col) { var n = 0; var tick = function () { m.forEach(function (e) { e.style.outline = n % 2 ? "" : "3px solid " + col; e.style.outlineOffset = "2px"; }); if (++n < 6) setTimeout(tick, 260); }; tick(); }
+    function show(x, st, src) {
+      var root = st.root; clear(root);
+      var card = mk("div", CARD); card.id = "ganhuo-card";
+      var head = mk("div", { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" });
+      head.append(mk("b", { color: "#1772f6", fontSize: "15px" }, "干货体检"), closeBtn(function () { clear(root); }));
+      card.append(head, mk("div", { fontSize: "12px", color: "#8590a6" }, "整篇落在"), mk("div", { fontSize: "22px", fontWeight: "700", color: x.col, lineHeight: "1.3" }, x.name), mk("div", { color: "#444", marginBottom: "4px" }, x.say));
+      if (x.verdict) card.append(mk("div", { margin: "2px 0 6px", color: "#444" }, x.verdict + (x.reason ? "：" + x.reason : "")));
+      var found = x.items.map(function (it, i) { return find(root, it.q, it.c, i + 1); });
+      var hit = found.filter(Boolean).length, curI = -1;
+      var bar = mk("div", { display: "flex", alignItems: "center", justifyContent: "space-between", background: "#f3f6fb", borderRadius: "8px", padding: "6px 10px", margin: "6px 0 4px", fontSize: "13px" });
+      var nav = mk("span", {});
+      var go = function (i) {
+        var it = x.items[i]; if (!it) return; curI = i;
+        if (!found[i] || !found[i][0].isConnected) found[i] = find(root, it.q, it.c, i + 1);
+        if (!found[i]) { if (st.w && !st.w.closed) st.w.focus(); else W.open(x.link); return; }
+        found[i][0].scrollIntoView({ block: "center", behavior: "smooth" }); pulse(found[i], it.c);
+      };
+      var step = function (dir) { var k = curI; for (var z = 0; z < x.items.length; z++) { k = (k + dir + x.items.length) % x.items.length; if (found[k]) return go(k); } };
+      [["↑ 上一条", -1], ["下一条 ↓", 1]].forEach(function (b) { var bt = mk("button", { border: "1px solid #c9d8f5", background: "#fff", color: "#1772f6", borderRadius: "6px", padding: "1px 8px", marginLeft: "6px", cursor: "pointer", fontSize: "12.5px" }, b[0]); bt.onclick = function () { step(b[1]); }; nav.append(bt); });
+      bar.append(mk("span", { color: "#333", fontWeight: "600" }, hit ? "原文已标出 " + hit + "/" + x.items.length + " 条" : "原文里没定位到"), hit ? nav : mk("span", {}));
+      card.append(bar);
+      x.items.forEach(function (it, i) {
+        var row = mk("div", { display: "flex", gap: "8px", padding: "6px 4px", margin: "2px 0", borderRadius: "8px", cursor: "pointer" });
+        row.onmouseenter = function () { row.style.background = "#f6f8fb"; }; row.onmouseleave = function () { row.style.background = ""; };
+        var num = mk("span", { flex: "none", width: "18px", height: "18px", lineHeight: "18px", borderRadius: "9px", background: it.c, color: "#fff", fontSize: "11px", fontWeight: "700", textAlign: "center", marginTop: "3px" }, String(i + 1));
+        var body = mk("div", { flex: "1", minWidth: "0" });
+        var top = mk("div", { display: "flex", justifyContent: "space-between", gap: "6px" });
+        top.append(mk("span", { fontSize: "12.5px", fontWeight: "600", color: it.c }, it.k), mk("span", { fontSize: "12px", color: found[i] ? "#1772f6" : "#8590a6", whiteSpace: "nowrap" }, found[i] ? "定位 ›" : "原文没定位到，看报告 ›"));
+        body.append(top, mk("div", { fontSize: "13px", color: "#333" }, "“" + it.q.slice(0, 34) + (it.q.length > 34 ? "…" : "") + "”"), mk("div", { fontSize: "12.5px", color: "#646464" }, it.tip));
+        row.append(num, body); row.onclick = function () { go(i); }; card.append(row);
+        if (found[i]) found[i].forEach(function (m) { m.title = it.k + "：" + it.tip; m.onclick = function () { go(i); }; });
       });
-      if (!hit) card.append(mk("div", { fontSize: "12.5px", color: "#8590a6" }, "在这一页没找到对应的句子，详细结果看体检页。"));
-      var go = mk("a", { display: "block", marginTop: "8px", color: "#1772f6", cursor: "pointer", fontSize: "13px" }, "看完整报告 ›"); go.onclick = function () { if (w && !w.closed) w.focus(); else window.open(x.link); };
-      card.append(go, mk("div", { fontSize: "11.5px", color: "#a0a6b1", marginTop: "6px" }, "AI 体检可能出错，标注只在你自己的浏览器里，别人看不到。"));
+      var rep = mk("a", { display: "block", marginTop: "8px", color: "#1772f6", cursor: "pointer", fontSize: "13px" }, "看完整报告 ›"); rep.onclick = function () { if (st.w && !st.w.closed) st.w.focus(); else W.open(x.link); };
+      card.append(rep, mk("div", { fontSize: "11.5px", color: "#a0a6b1", marginTop: "6px" }, "AI 体检可能出错，标注只在你自己的浏览器里，别人看不到。"));
       d.body.append(card);
+      try { if (src) src.postMessage({ type: "ganhuo-hit", id: x.id, hit: hit, total: x.items.length }, O); } catch (e) {}
+      var first = found.findIndex(Boolean); if (first >= 0) setTimeout(function () { go(first); }, 300);
     }
-    if (window.__ganhuo) window.removeEventListener("message", window.__ganhuo);
-    window.__ganhuo = function (e) { if (e.origin === O && e.data && e.data.type === "ganhuo") show(e.data); };
-    window.addEventListener("message", window.__ganhuo);
+    if (W.__ganhuo) W.removeEventListener("message", W.__ganhuo);
+    W.__ganhuo = function (e) { if (e.origin !== O || !e.data || e.data.type !== "ganhuo") return; var st = W.__ganhuoS[e.data.id]; if (!st || (st.w && e.source && e.source !== st.w)) return; show(e.data, st, e.source); };
+    W.addEventListener("message", W.__ganhuo);
   }
   const BM = "(" + bookmarklet.toString().replace(/\n\s*/g, " ") + ")(" + JSON.stringify(location.origin) + ")";
-  // 体检完把结论传回打开书签的那一页知乎（只发给知乎的域名）
+  // 体检完把结论传回打开书签的那一页知乎（只发给知乎的域名）；书签标完会回报标出了几条
   const MARK_COL = { 偏颇: "#e0453a", 扎实: "#10875f", 一般: "#b8650a", 不评: "#8590a6" };
-  function sendBack(d, u) {
+  function sendBack(d, from) {
     try {
-      if (!window.opener || !u || !d || !d.result) return;
+      if (!window.opener || !from || !from.u || !d || !d.result) return;
       const r = d.result, cell = cellOf(r), sents = d.sents || [], key = cell.join("|");
-      const flags = (r.flags || []).filter((f) => f.confidence !== "中").map((f) => ({ q: String(f.quote || sents[f.i - 1] || ""), k: f.kind, tip: f.note, c: "#e8590c" }));
+      const rank = (f) => (f.confidence === "中" ? 1 : 0);
+      const flags = (r.flags || []).slice().sort((a, b) => rank(a) - rank(b)).map((f) => ({ q: String(f.quote || sents[f.i - 1] || ""), k: f.kind + (f.confidence === "中" ? "（可再看看）" : ""), tip: f.note, c: "#e8590c" }));
       const good = (r.strengths || []).map((s) => ({ q: String(sents[s.i - 1] || "").replace(/[。！？!?…]+$/, ""), k: "写得好", tip: s.note, c: "#10875f" }));
-      window.opener.postMessage({ type: "ganhuo", name: cell[1] === "不评" ? "玩笑，不评档" : CELLS[key][0], say: cell[1] === "不评" ? "这篇是玩笑或段子，不评论证" : CELLS[key][1], col: MARK_COL[cell[1]] || MARK_COL.一般, verdict: VERDICT[r.verdict] ? VERDICT[r.verdict][0] : "", reason: r.verdict_reason || "", items: flags.concat(good).filter((x) => x.q.length >= 6).slice(0, 8), link: location.href }, new URL(u).origin);
-      toast("结论已经标回知乎那一页了，切回去就能看到");
+      S.bmWait = from.id || "";
+      window.opener.postMessage({ type: "ganhuo", id: from.id || "", name: cell[1] === "不评" ? "玩笑，不评档" : CELLS[key][0], say: cell[1] === "不评" ? "这篇是玩笑或段子，不评论证" : CELLS[key][1], col: MARK_COL[cell[1]] || MARK_COL.一般, verdict: VERDICT[r.verdict] ? VERDICT[r.verdict][0] : "", reason: r.verdict_reason || "", items: flags.concat(good).filter((x) => x.q.length >= 4).slice(0, 10), link: location.href }, new URL(from.u).origin);
     } catch (e) {}
   }
+  window.addEventListener("message", (e) => {
+    if (!/^https:\/\/(www|zhuanlan)\.zhihu\.com$/.test(e.origin) || !e.data || e.data.type !== "ganhuo-hit" || e.data.id !== S.bmWait) return;
+    const { hit, total } = e.data;
+    toast(hit ? "已在知乎原文标出 " + hit + "/" + total + " 条" + (hit < total ? "，其余在这里看" : "") + "，切回去就能看到" : "知乎那一页没定位到对应句子，结果都在这里");
+  });
   $("bm").href = "javascript:" + encodeURIComponent(BM.replace("ORIGIN", location.origin));
   $("bm").addEventListener("click", (e) => { e.preventDefault(); toast("别点它：按住，拖到浏览器顶部的收藏栏"); });
   // 拖不上去时的另一条路：下载一个书签文件，用浏览器的“导入书签”装进去
@@ -1695,7 +1797,7 @@
   if (bm) {
     try {
       const d = JSON.parse(decodeURIComponent(bm[1]));
-      S.fromPage = { u: /^https:\/\/(www|zhuanlan)\.zhihu\.com\//.test(String(d.u || "")) ? String(d.u).slice(0, 200) : "" };
+      S.fromPage = { u: /^https:\/\/(www|zhuanlan)\.zhihu\.com\//.test(String(d.u || "")) ? String(d.u).slice(0, 200) : "", a: String(d.a || "").slice(0, 40), id: String(d.id || "").replace(/[^a-z0-9]/g, "").slice(0, 12) };
       $("src").value = String(d.t || "").slice(0, 7000); $("question").value = String(d.q || "").replace(/ - 知乎$/, "").slice(0, 100);
     } catch (e) { S.fromPage = null; }
     try { history.replaceState(null, "", location.pathname); } catch (e) {}
