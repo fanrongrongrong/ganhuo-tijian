@@ -276,3 +276,6 @@ body.author-mode .dev-switch, body.author-mode .dev-lead, body.author-mode #cmp-
 .copy-box p { margin: 0; font-size: 13.5px; color: var(--t2); line-height: 1.6; }
 .copy-box input { width: 100%; font: 13px/1.5 Menlo, monospace; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--fill); color: var(--t1); }
 .copy-box .btn { justify-self: end; }
+
+/* 375 宽的手机上“今天还能体检 N 篇”不换行，会把顶栏撑宽 2–3px：窄屏缩小字号，放不下时省略，不再撑开 */
+@media (max-width: 400px) { .quota { font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; } }

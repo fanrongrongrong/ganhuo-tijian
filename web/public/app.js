@@ -326,7 +326,7 @@
     if (seen && seen.d === day && seen.check < left.check) left = { ...left, check: seen.check };
     LS.set("ck:left", { d: day, check: left.check });
     S.health.left = left;
-    const q = $("quota"); q.hidden = false; q.textContent = "今天还能体检 " + left.check + " 篇";
+    const q = $("quota"); q.hidden = false; q.textContent = (window.innerWidth <= 400 ? "还能体检 " : "今天还能体检 ") + left.check + " 篇";   // 窄屏用短说法，免得撑宽顶栏
   }
 
   // ---------- 输入 ----------
