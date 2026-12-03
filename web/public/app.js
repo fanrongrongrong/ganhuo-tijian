@@ -1611,9 +1611,10 @@
       if (root) root.normalize();
     }
     function unwrap(sel) { d.querySelectorAll(sel).forEach(function (m) { while (m.firstChild) m.parentNode.insertBefore(m.firstChild, m); m.remove(); }); }
-    function copyText(t) {
-      try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t); return; } } catch (e) {}
-      var ta = mk("textarea", { position: "fixed", left: "-9999px" }); ta.value = t; d.body.append(ta); ta.select(); try { d.execCommand("copy"); } catch (e) {} ta.remove();
+    function copyText(t, done) {
+      var fb = function () { var ta = mk("textarea", { position: "fixed", left: "-9999px" }), ok = false; ta.value = t; d.body.append(ta); ta.select(); try { ok = d.execCommand("copy"); } catch (e) {} ta.remove(); done(!!ok); };
+      try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t).then(function () { done(true); }, fb); return; } } catch (e) {}
+      fb();
     }
     function find(root, q, col, no) {
       var map = [], str = "", tw = d.createTreeWalker(root, NodeFilter.SHOW_TEXT), nd;
@@ -1677,7 +1678,7 @@
         if (it.ask) {
           var ask = mk("button", { marginTop: "4px", border: "1px solid #c9d8f5", background: "#fff", color: "#1772f6", borderRadius: "6px", padding: "1px 8px", cursor: "pointer", fontSize: "12px" }, "问问答主：复制一句礼貌追问");
           var askSay = mk("div", { fontSize: "12px", color: "#10875f", marginTop: "3px", display: "none" }, "已复制：“" + it.ask + "” 粘到评论区，发不发你决定。");
-          ask.onclick = function (ev) { ev.stopPropagation(); copyText(it.ask); ask.textContent = "已复制 ✓"; askSay.style.display = "block"; };
+          ask.onclick = function (ev) { ev.stopPropagation(); copyText(it.ask, function (ok) { ask.textContent = ok ? "已复制 ✓" : "没能自动复制"; askSay.textContent = ok ? "已复制：“" + it.ask + "” 粘到评论区，发不发你决定。" : "浏览器不让自动复制，请手动选中这句：“" + it.ask + "”"; askSay.style.color = ok ? "#10875f" : "#b8650a"; askSay.style.userSelect = "text"; askSay.style.display = "block"; }); };
           body.append(ask, askSay);
         }
         row.append(num, body); row.onclick = function () { go(i); }; card.append(row);
