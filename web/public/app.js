@@ -1603,12 +1603,11 @@
     try { W.name = wn; } catch (e) {}
     var w = W.open(O + "/#bm=" + encodeURIComponent(JSON.stringify({ t: t.slice(0, 6500), q: String(n || "").slice(0, 100), u: String(u).split("#")[0].split("?")[0], a: author.slice(0, 40), id: id, p: String(location.href).split("#")[0].slice(0, 300), wn: wn })));
     W.__ganhuoS = W.__ganhuoS || {}; W.__ganhuoS[id] = { root: el || d.body, w: w };
-    var skip = function (c) { return /[\s“”"'「」『』‘’]/.test(c); };
+    var skip = function (c) { return /[\s“”"'「」『』‘’，。！？；：、,.!?;:…—\-－（）()【】\[\]《》〈〉·~～⋯]/.test(c); };
     function clear(root) {
       var c = d.getElementById("ganhuo-card"); if (c) c.remove();
       d.querySelectorAll("sup[data-ganhuo]").forEach(function (m) { m.remove(); });
-      unwrap("mark[data-ganhuo-r]"); unwrap("mark[data-ganhuo]");
-      d.querySelectorAll("[data-ganhuo-dim]").forEach(function (e) { e.removeAttribute("data-ganhuo-dim"); });
+      unwrap("mark[data-ganhuo]");
       if (root) root.normalize();
     }
     function unwrap(sel) { d.querySelectorAll(sel).forEach(function (m) { while (m.firstChild) m.parentNode.insertBefore(m.firstChild, m); m.remove(); }); }
@@ -1616,27 +1615,25 @@
       try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t); return; } } catch (e) {}
       var ta = mk("textarea", { position: "fixed", left: "-9999px" }); ta.value = t; d.body.append(ta); ta.select(); try { d.execCommand("copy"); } catch (e) {} ta.remove();
     }
-    var STYLE = "[data-ganhuo-dim],[data-ganhuo-dim] *{color:rgba(25,27,31,.26)!important;background:transparent!important;border-color:transparent!important}[data-ganhuo-dim] sup[data-ganhuo]{display:none!important}[data-ganhuo-dim] mark[data-ganhuo-r],[data-ganhuo-dim] mark[data-ganhuo-r] *{color:#1a1a1a!important}[data-ganhuo-dim] mark[data-ganhuo-r=\"理由\"]{background:rgba(22,184,155,.18)!important;border-bottom:3px solid #16b89b!important}[data-ganhuo-dim] mark[data-ganhuo-r=\"结论\"]{background:rgba(23,114,246,.12)!important;border-bottom:3px solid #1772f6!important}[data-ganhuo-dim] mark[data-ganhuo-lab]::before{content:attr(data-ganhuo-r);font-size:11px;font-weight:700;color:#fff;padding:1px 5px;border-radius:4px;margin-right:4px;vertical-align:2px}[data-ganhuo-dim] mark[data-ganhuo-r=\"理由\"][data-ganhuo-lab]::before{background:#16b89b}[data-ganhuo-dim] mark[data-ganhuo-r=\"结论\"][data-ganhuo-lab]::before{background:#1772f6}";
-    function find(root, q, col, no, opt) {
+    function find(root, q, col, no) {
       var map = [], str = "", tw = d.createTreeWalker(root, NodeFilter.SHOW_TEXT), nd;
       while ((nd = tw.nextNode())) { if (nd.parentNode && nd.parentNode.closest && nd.parentNode.closest("#ganhuo-card,sup[data-ganhuo]")) continue; var v = nd.nodeValue; for (var i = 0; i < v.length; i++) { if (skip(v[i])) continue; str += v[i]; map.push([nd, i]); } }
-      var qq = ""; for (var j = 0; j < q.length; j++) if (!skip(q[j])) qq += q[j];
-      qq = qq.replace(/[。！？!?…，,；;：:]+$/, "");
-      var lens = [qq.length, 40, 24, 14];
-      for (var k = 0; k < lens.length; k++) {
-        var p = qq.slice(0, lens[k]); if (p.length < Math.min(6, qq.length) || p.length < 4) continue;
+      var nz = function (t) { var o = ""; for (var j = 0; j < t.length; j++) if (!skip(t[j])) o += t[j]; return o; };
+      var parts = String(q).split(/…+|\.{3,}|⋯+/).map(nz).filter(function (x) { return x.length >= 4; }).sort(function (a, b) { return b.length - a.length; });
+      var whole = nz(q), big = parts[0] || whole, cands = [whole].concat(parts, [big.slice(0, 40), big.slice(0, 24), big.slice(0, 14), big.slice(-24), big.slice(-14), big.slice(0, 10), big.slice(-10), big.slice(0, 8), big.slice(-8)]);
+      for (var k = 0; k < cands.length; k++) {
+        var p = cands[k]; if (p.length < Math.min(6, whole.length) || p.length < 4) continue;
         var at = str.indexOf(p); if (at < 0) continue;
         var segs = [], cur = null;
-        for (var x = at; x < at + p.length; x++) { var m = map[x]; if (cur && cur.n === m[0] && m[1] === cur.e) cur.e++; else { cur = { n: m[0], s: m[1], e: m[1] + 1 }; segs.push(cur); } }
+        for (var x = at; x < at + p.length; x++) { var m = map[x]; if (cur && cur.n === m[0] && m[1] >= cur.e) cur.e = m[1] + 1; else { cur = { n: m[0], s: m[1], e: m[1] + 1 }; segs.push(cur); } }
         var marks = [];
         for (var y = segs.length - 1; y >= 0; y--) {
           var g = segs[y], r = d.createRange(); r.setStart(g.n, g.s); r.setEnd(g.n, g.e);
-          var mm = opt ? css(d.createElement("mark"), { background: "transparent", color: "inherit", padding: "0 1px", borderRadius: "2px" }) : css(d.createElement("mark"), { background: col + "38", borderBottom: "3px solid " + col, color: "inherit", padding: "0 1px", borderRadius: "2px", cursor: "pointer" });
-          mm.setAttribute(opt ? "data-ganhuo-r" : "data-ganhuo", opt ? opt.lab : String(no));
+          var mm = css(d.createElement("mark"), { background: col + "38", borderBottom: "3px solid " + col, color: "inherit", padding: "0 1px", borderRadius: "2px", cursor: "pointer" });
+          mm.setAttribute("data-ganhuo", String(no));
           try { r.surroundContents(mm); marks.unshift(mm); } catch (e) {}
         }
         if (!marks.length) return null;
-        if (opt) { marks[0].setAttribute("data-ganhuo-lab", "1"); return marks; }
         var sup = css(d.createElement("sup"), { display: "inline-block", minWidth: "16px", height: "16px", lineHeight: "16px", borderRadius: "8px", background: col, color: "#fff", fontSize: "11px", fontWeight: "700", textAlign: "center", margin: "0 2px", verticalAlign: "super", fontStyle: "normal" });
         sup.textContent = String(no); sup.setAttribute("data-ganhuo", String(no)); marks[0].parentNode.insertBefore(sup, marks[0]);
         return marks;
@@ -1652,25 +1649,6 @@
       card.append(head, mk("div", { fontSize: "12px", color: "#8590a6" }, "整篇落在"), mk("div", { fontSize: "22px", fontWeight: "700", color: x.col, lineHeight: "1.3" }, x.name), mk("div", { color: "#444", marginBottom: "4px" }, x.say));
       if (x.why && x.why.length) { var wy = mk("div", { margin: "4px 0 6px", padding: "6px 10px", background: "#fafafa", borderRadius: "8px", fontSize: "13px", color: "#333" }); wy.append(mk("div", { fontSize: "12px", color: "#8590a6" }, "为什么在这一格")); x.why.forEach(function (l) { wy.append(mk("div", {}, l)); }); card.append(wy); }
       if (x.verdict) card.append(mk("div", { margin: "2px 0 6px", color: "#646464", fontSize: "13px" }, "收不收藏：" + x.verdict + (x.reason ? "。" + x.reason : "")));
-      if (x.sents && x.sents.length) {
-        var nR = x.sents.filter(function (s) { return s.type === "事实" || s.type === "经历"; }).length, nC = x.sents.filter(function (s) { return s.type === "观点"; }).length;
-        var rbox = mk("div", { margin: "4px 0 6px", padding: "8px 10px", border: "1px solid #cfe9e2", background: "#f2fbf8", borderRadius: "8px", fontSize: "13px" });
-        var rbtn = mk("button", { border: "0", background: "#16b89b", color: "#fff", borderRadius: "6px", padding: "3px 10px", cursor: "pointer", fontSize: "13px", fontWeight: "600" }, "只看理由");
-        var rsay = mk("div", { color: "#333", marginTop: "4px", fontSize: "12.5px" }, "去掉情绪和口号，只留理由和结论：理由 " + nR + " 句，结论 " + nC + " 句");
-        var ron = false;
-        rbtn.onclick = function () {
-          ron = !ron;
-          if (ron) {
-            if (!d.getElementById("ganhuo-style")) { var stl = d.createElement("style"); stl.id = "ganhuo-style"; stl.textContent = STYLE; d.head.append(stl); }
-            x.sents.forEach(function (s, i) { var lab = s.type === "事实" || s.type === "经历" ? "理由" : s.type === "观点" ? "结论" : ""; if (lab) find(root, s.t, "", i, { lab: lab }); });
-            root.setAttribute("data-ganhuo-dim", "1"); root.scrollIntoView({ block: "start", behavior: "smooth" });
-            rbtn.textContent = "恢复原文"; rbtn.style.background = "#8590a6";
-          } else {
-            root.removeAttribute("data-ganhuo-dim"); unwrap("mark[data-ganhuo-r]"); rbtn.textContent = "只看理由"; rbtn.style.background = "#16b89b";
-          }
-        };
-        rbox.append(rbtn, rsay); card.append(rbox);
-      }
       var found = x.items.map(function (it, i) { return find(root, it.q, it.c, i + 1); });
       var hit = found.filter(Boolean).length, curI = -1;
       var bar = mk("div", { display: "flex", alignItems: "center", justifyContent: "space-between", background: "#f3f6fb", borderRadius: "8px", padding: "6px 10px", margin: "6px 0 4px", fontSize: "13px" });
@@ -1732,12 +1710,10 @@
       const tone = (r.tone_signals || []).map((s) => ({ t: "tone", q: String(s.quote || ""), k: "情绪：" + (s.type || "情绪词"), tip: "这里是语气，不是理由", c: "#c2255c" }));
       const claims = (r.claims || []).map((c) => ({ t: "claim", q: String(c.text || sents[c.i - 1] || ""), k: "要核对", tip: c.check ? "查什么：" + c.check : "工具不判断事实对不对，自己核一下", c: "#1772f6", ask: askClaim(c) }));
       const good = (r.strengths || []).map((s) => ({ t: "good", q: String(sents[s.i - 1] || "").replace(/[。！？!?…]+$/, ""), k: "写得好", tip: s.note, c: "#10875f" }));
-      const lab = {}; (r.labels || []).forEach((l) => { lab[l.i] = l.type; });
-      const sentList = sents.map((t, k) => ({ t: String(t).slice(0, 300), type: lab[k + 1] || "其他" }));
       const nFlag = (r.flags || []).length, nHi = (r.flags || []).filter((f) => f.confidence !== "中").length;
       const why = cell[1] === "不评" ? [] : ["语气" + cell[0] + (r.tone_note ? "：" + r.tone_note : ""), "论证" + cell[1] + "：" + (nFlag ? "标出 " + nFlag + " 条论证问题" + (nHi < nFlag ? "（" + nHi + " 条把握高）" : "") : "没发现明显的论证问题")];
       S.bmWait = from.id || ""; S.bmFrom = from;
-      window.opener.postMessage({ type: "ganhuo", id: from.id || "", name: cell[1] === "不评" ? "玩笑，不评档" : CELLS[key][0], say: cell[1] === "不评" ? "这篇是玩笑或段子，不评论证" : CELLS[key][1], col: MARK_COL[cell[1]] || MARK_COL.一般, why, verdict: VERDICT[r.verdict] ? VERDICT[r.verdict][0] : "", reason: r.verdict_reason || "", items: flags.concat(tone, claims, good).filter((x) => x.q.length >= 4), sents: sentList, link: location.href }, new URL(from.u).origin);
+      window.opener.postMessage({ type: "ganhuo", id: from.id || "", name: cell[1] === "不评" ? "玩笑，不评档" : CELLS[key][0], say: cell[1] === "不评" ? "这篇是玩笑或段子，不评论证" : CELLS[key][1], col: MARK_COL[cell[1]] || MARK_COL.一般, why, verdict: VERDICT[r.verdict] ? VERDICT[r.verdict][0] : "", reason: r.verdict_reason || "", items: flags.concat(tone, claims, good).filter((x) => x.q.length >= 4), link: location.href }, new URL(from.u).origin);
     } catch (e) {}
   }
   window.addEventListener("message", (e) => {
