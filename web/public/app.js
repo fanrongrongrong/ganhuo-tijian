@@ -1073,9 +1073,9 @@
 
   // ---------- 截图识别 ----------
   // 知乎 App 里很多回答复制不了全文。读者上传自己的截图，在浏览器本地用 PaddleOCR 识别成文字，图片不上传服务器。
-  // 官方 2026-11-23 答复：数据由用户提供，不算程序自动抓取，合规。识别库在第一次点“上传截图”时才加载（约 30 MB，之后浏览器会缓存）。
+  // 官方 2026-11-23 答复：数据由用户提供，不算程序自动抓取，合规。识别库在第一次点“上传截图”时才加载（约 40 MB，之后浏览器会缓存）。
+  // 识别库放在本站 /ocr-lib/，它的大依赖从国内 CDN 下（见 ocr-lib/deps.js）：手机上 jsdelivr 常连不上（2026-12-04 实测报错）。
   let OCR = null;
-  const OCR_LIB = "https://cdn.jsdelivr.net/npm/@paddleocr/paddleocr-js@0.4.2/+esm";
   // 截图里的界面文字（状态栏、按钮、互动数）不是正文，识别后去掉
   const UI_LINE = /^(\d{1,2}[:：]\d{2}(\s|$)|\d{1,3}%$|[\d.,万千]+$|(返回|赞同|反对|评论|收藏|喜欢|分享|关注|举报|写回答|邀请回答|好问题|添加评论|查看全部.*|展开阅读全文|阅读全文|收起|默认|最新|已关注|关注问题|关注者|被浏览|知乎|搜索)$|(赞同|评论|喜欢|收藏)\s*[\d.,万千]+$|[+＋]\s*关注$|(编辑于|发布于).{0,30}$|IP\s*属地.{0,10}$|\d+\s*条评论$|赞同\s*[\d.,万千]+$|[\d.,万千]+\s*人赞同了该回答$|.{0,8}等\s*[\d.,万千]+\s*人赞同.{0,6}$)/;
   const normLine = (t) => t.replace(/[\s·•]/g, "");
@@ -1093,12 +1093,14 @@
   let OCR_P = null;
   function getOcr(say) {
     if (OCR) return Promise.resolve(OCR);
-    if (say) say("第一次使用，正在下载识别模型（约 30 MB，之后就快了）…");
+    if (say) say("第一次使用，正在下载识别模型（约 40 MB，之后就快了）…");
     if (!OCR_P) { OCR_P = loadOcr(); OCR_P.catch(() => { OCR_P = null; }); }
     return OCR_P;
   }
   async function loadOcr() {
-    const { PaddleOCR } = await import(OCR_LIB);
+    const { loadDeps } = await import("/ocr-lib/deps.js");
+    await loadDeps();
+    const { PaddleOCR } = await import("/ocr-lib/paddleocr.js");
     // 模型先从 PaddleOCR 官方模型库（百度对象存储，国内快，允许跨域）下载；不行再用本站 /ocr/ 的副本（Apache-2.0）。
     // AI Works 线上传大文件很慢（16MB 要两分钟以上），所以部署包里不放模型，只靠官方地址。网址带 ?app= 是为了不和别的网站共用浏览器缓存。
     const make = (base, q) => PaddleOCR.create({
