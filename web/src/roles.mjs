@@ -1,5 +1,5 @@
 // 逐句标角色（理由 / 结论 / 情绪 / 其他），给书签卡片的“只看理由”用。
-// 走 aplink 中转的 Claude：DeepSeek 标这个不准（2026-12-03 实测一篇心理学回答标成“理由 0 句，结论 72 句”），V1.9.1 因此下线过。
+// 走中转站的 Claude：DeepSeek 标这个不准（2026-12-03 实测一篇心理学回答标成“理由 0 句，结论 72 句”），V1.9.1 因此下线过。
 // 按 ROLE_MODELS 的顺序试，前一个不可用就换下一个；密钥只在服务端。
 import { cfg } from "./config.mjs";
 import { ApiError } from "./llm.mjs";
@@ -17,11 +17,11 @@ const SYS = [
   "输出格式：每句一行，写“编号 角色”，比如“1 结论”“2 理由”。角色只能写“理由”“结论”“情绪”“其他”这四个词之一（建议、做法也写“结论”）。从 1 写到最后一句，不漏不并，不要输出别的内容。"
 ].join("\n");
 
-async function once(model, sents) {
-  const r = await fetch(cfg.APLINK_BASE + "/v1/chat/completions", {
+async function once(model, sents, part) {
+  const r = await fetch(cfg.ROLES_BASE + "/v1/chat/completions", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: "Bearer " + cfg.APLINK_KEY },
-    body: JSON.stringify({ model, temperature: 0, max_tokens: 200 + sents.length * 10, messages: [{ role: "system", content: SYS }, { role: "user", content: "共 " + sents.length + " 句：\n" + sents.map((s, i) => i + 1 + ". " + s).join("\n") }] }),
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + cfg.ROLES_KEY },
+    body: JSON.stringify({ model, temperature: 0, max_tokens: 8000, messages: [{ role: "system", content: SYS }, { role: "user", content: part + "共 " + sents.length + " 句：\n" + sents.map((s, i) => i + 1 + ". " + s).join("\n") }] }),
     signal: AbortSignal.timeout(cfg.ROLES_TIMEOUT_MS)
   });
   if (!r.ok) throw new Error(model + " http " + r.status);
@@ -30,15 +30,25 @@ async function once(model, sents) {
   const roles = new Array(sents.length).fill("");
   for (const m of txt.matchAll(/^\s*(\d+)\s*[.、:：)）]?\s*[“"「]?([\u4e00-\u9fa5]{2})/gm)) { const k = Number(m[1]) - 1; if (k >= 0 && k < sents.length && ALIAS[m[2]]) roles[k] = ALIAS[m[2]]; }
   // 漏标的句子算“其他”；漏得太多说明模型没按格式来，换下一个模型
-  if (roles.filter(Boolean).length < sents.length * 0.9) throw new Error(model + " 只标了 " + roles.filter(Boolean).length + "/" + sents.length);
+  if (roles.filter(Boolean).length < sents.length * 0.9) throw new Error(model + " 只标了 " + roles.filter(Boolean).length + "/" + sents.length + "（" + ((j.choices && j.choices[0] && j.choices[0].finish_reason) || "") + "）");
   return roles.map((x) => x || "其他");
 }
 
-export async function labelRoles(sents) {
-  if (!cfg.APLINK_KEY) throw new ApiError("model_down", "句子分类没有配置", "", 503);
+// 中转站上的模型会先“思考”再作答，一次标太多句既慢又容易把 token 用光（实测 120 句一次要 53 秒）。
+// 所以长回答切成每段不超过 25 句，几段同时标，再按顺序拼回去
+const CHUNK = 25;
+async function labelPart(sents, part) {
   for (const model of cfg.ROLE_MODELS) {
-    try { const roles = await once(model, sents); console.log("[roles] " + model + " " + sents.length + " 句"); return { roles, model }; }
+    try { const roles = await once(model, sents, part); console.log("[roles] " + model + " " + sents.length + " 句"); return { roles, model }; }
     catch (e) { console.warn("[roles]", String(e.message || e).slice(0, 120)); }
   }
   throw new ApiError("model_down", "句子分类暂时不可用", "过一会儿再点“只看理由”。", 503);
+}
+
+export async function labelRoles(sents) {
+  if (!cfg.ROLES_KEY) throw new ApiError("model_down", "句子分类没有配置", "", 503);
+  const n = Math.ceil(sents.length / CHUNK), size = Math.ceil(sents.length / n), parts = [];
+  for (let i = 0; i < sents.length; i += size) parts.push(sents.slice(i, i + size));
+  const out = await Promise.all(parts.map((p, k) => labelPart(p, n > 1 ? "这是同一篇回答的第 " + (k + 1) + " 段（共 " + n + " 段），句子编号从 1 重新开始。" : "")));
+  return { roles: out.flatMap((o) => o.roles), model: [...new Set(out.map((o) => o.model))].join("+") };
 }

@@ -31,7 +31,7 @@ let usage = { day: today(), total: 0, fetched: 0, ips: {} };
 function roll() { if (usage.day !== today()) usage = { day: today(), total: 0, fetched: 0, ips: {} }; }
 
 const NAMES = { check: "体检", verify: "自动核对", retone: "换语气再测", fetch: "抓取链接", roles: "只看理由" };
-// 抓取不花模型的钱、“只看理由”走另一家（aplink），都不计入全站 DeepSeek 调用上限；其余每次算一次模型调用（换语气算两次）
+// 抓取不花模型的钱、“只看理由”走另一家（Claude 中转站），都不计入全站 DeepSeek 调用上限；其余每次算一次模型调用（换语气算两次）
 const COST = { check: cfg.VOTES, verify: 1, retone: 1 + cfg.VOTES, fetch: 0, roles: 0 };
 
 export function take(ip, kind) {
