@@ -22,7 +22,7 @@ const defaults = {
   CHECK_DEADLINE_MS: "240000",   // 平台单次请求上限 300 秒：到 240 秒还没判满就先用已判完的结果（极少发生）
   GLOBAL_FETCH_LIMIT: "0",
   ROLES_API_KEY: "",             // 书签卡片“只看理由”逐句分类用的 Claude（中转站，OpenAI 兼容接口）；留空则这个按钮提示暂时用不了
-  ROLES_API_BASE: "https://api-top.com",
+  ROLES_API_BASE: "https://topapi.io",
   ROLE_MODELS: "claude-opus-5,claude-opus-5-5,claude-sonnet-5", // 按顺序试，前一个不可用就换下一个
   LIMIT_ROLES: "30",             // 每个 IP 每天“只看理由”分类次数（同一篇只分一次，命中缓存不算）
   SHARE_SECRET: "",              // 分享链接和换语气签名用的随机串，留空则每次启动随机生成

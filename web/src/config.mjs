@@ -48,9 +48,9 @@ export const cfg = {
   CHECK_DEADLINE_MS: num("CHECK_DEADLINE_MS", 0),
   // 单次模型调用的超时
   LLM_TIMEOUT_MS: num("LLM_TIMEOUT_MS", 150000),
-  // “只看理由”的逐句分类走中转站的 Claude（OpenAI 兼容接口，2026-12-04 起用 api-top）。按顺序试，前一个不可用就换下一个
+  // “只看理由”的逐句分类走中转站的 Claude（OpenAI 兼容接口，2026-12-04 起用 api-top，12-05 换成它的国内直连域名 topapi.io：服务器在国内，连 api-top.com 会失败）。按顺序试，前一个不可用就换下一个
   ROLES_KEY: env.ROLES_API_KEY || "",
-  ROLES_BASE: (env.ROLES_API_BASE || "https://api-top.com").replace(/\/+$/, ""),
+  ROLES_BASE: (env.ROLES_API_BASE || "https://topapi.io").replace(/\/+$/, ""),
   ROLE_MODELS: String(env.ROLE_MODELS || "claude-opus-5,claude-opus-5-5,claude-sonnet-5").split(",").map((x) => x.trim()).filter(Boolean),
   ROLES_TIMEOUT_MS: num("ROLES_TIMEOUT_MS", 60000),
   // 给分享链接签名用的密钥。不填则每次启动随机生成（重启后旧的分享链接会显示“无法确认”）
