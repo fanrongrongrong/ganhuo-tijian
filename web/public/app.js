@@ -1744,13 +1744,18 @@
       opener.postMessage({ type: "ganhuo", id: from.id || "", name: cell[1] === "不评" ? "玩笑，不评档" : CELLS[key][0], say: cell[1] === "不评" ? "这篇是玩笑或段子，不评论证" : CELLS[key][1], col: MARK_COL[cell[1]] || MARK_COL.一般, why, verdict: VERDICT[r.verdict] ? VERDICT[r.verdict][0] : "", reason: r.verdict_reason || "", items: flags.concat(tone, claims, good).filter((x) => x.q.length >= 4), link: location.href }, to);
       // “只看理由”：标完再逐句分出理由 / 结论 / 情绪 / 其他（服务端走 Claude），分好了单独发过去
       const rs = sents.map(String), post = (m) => { try { if (!opener.closed) opener.postMessage({ type: "ganhuo-roles", id: from.id || "", ...m }, to); } catch (e) {} };
-      fetch("/api/roles", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sents: rs }) })
-        .then((res) => res.json().then((j) => {
-          if (!res.ok || !Array.isArray(j.roles)) return post({ err: j.error || "分句失败" });
-          const n = {}; j.roles.forEach((x) => { n[x] = (n[x] || 0) + 1; });
-          post({ n, sents: rs.map((t, i) => ({ t: t.slice(0, 300), r: j.roles[i] })).filter((x) => x.r === "理由" || x.r === "结论") });
+      // 平台网关有并发限制，体检刚结束时可能被回 429 / 502 这类没有我们报错信息的响应：这种情况隔一会儿重试，最多 4 次
+      const ask = (k) => fetch("/api/roles", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sents: rs }) })
+        .then((res) => res.json().catch(() => ({})).then((j) => {
+          if (res.ok && Array.isArray(j.roles)) {
+            const n = {}; j.roles.forEach((x) => { n[x] = (n[x] || 0) + 1; });
+            return post({ n, sents: rs.map((t, i) => ({ t: t.slice(0, 300), r: j.roles[i] })).filter((x) => x.r === "理由" || x.r === "结论") });
+          }
+          if (!j.error && k < 4) return setTimeout(() => ask(k + 1), 1500 * k);
+          post({ err: j.error || "服务器忙（" + res.status + "），过一会儿重新体检一次" });
         }))
-        .catch(() => post({ err: "网络出错" }));
+        .catch(() => (k < 4 ? setTimeout(() => ask(k + 1), 1500 * k) : post({ err: "网络出错" })));
+      ask(1);
     } catch (e) {}
   }
   window.addEventListener("message", (e) => {
