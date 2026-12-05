@@ -1607,7 +1607,8 @@
     function clear(root) {
       var c = d.getElementById("ganhuo-card"); if (c) c.remove();
       d.querySelectorAll("sup[data-ganhuo]").forEach(function (m) { m.remove(); });
-      unwrap("mark[data-ganhuo]");
+      unwrap("mark[data-ganhuo-r]"); unwrap("mark[data-ganhuo]");
+      d.querySelectorAll("[data-ganhuo-dim]").forEach(function (e) { e.removeAttribute("data-ganhuo-dim"); });
       if (root) root.normalize();
     }
     function unwrap(sel) { d.querySelectorAll(sel).forEach(function (m) { while (m.firstChild) m.parentNode.insertBefore(m.firstChild, m); m.remove(); }); }
@@ -1616,7 +1617,8 @@
       try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t).then(function () { done(true); }, fb); return; } } catch (e) {}
       fb();
     }
-    function find(root, q, col, no) {
+    var STYLE = "[data-ganhuo-dim],[data-ganhuo-dim] *{color:rgba(133,144,166,.45)!important;background:transparent!important;border-color:transparent!important}[data-ganhuo-dim] img,[data-ganhuo-dim] figure{opacity:.3}[data-ganhuo-dim] sup[data-ganhuo]{display:none!important}[data-ganhuo-dim] mark[data-ganhuo-r],[data-ganhuo-dim] mark[data-ganhuo-r] *{color:#1a1a1a!important}[data-ganhuo-dim] mark[data-ganhuo-r=\"理由\"]{background:rgba(22,184,155,.18)!important;border-bottom:3px solid #16b89b!important}[data-ganhuo-dim] mark[data-ganhuo-r=\"结论\"]{background:rgba(23,114,246,.12)!important;border-bottom:3px solid #1772f6!important}[data-ganhuo-dim] mark[data-ganhuo-lab]::before{content:attr(data-ganhuo-r);font-size:11px;font-weight:700;color:#fff;padding:1px 5px;border-radius:4px;margin-right:4px;vertical-align:2px}[data-ganhuo-dim] mark[data-ganhuo-r=\"理由\"][data-ganhuo-lab]::before{background:#16b89b}[data-ganhuo-dim] mark[data-ganhuo-r=\"结论\"][data-ganhuo-lab]::before{background:#1772f6}";
+    function find(root, q, col, no, opt) {
       var map = [], str = "", tw = d.createTreeWalker(root, NodeFilter.SHOW_TEXT), nd;
       while ((nd = tw.nextNode())) { if (nd.parentNode && nd.parentNode.closest && nd.parentNode.closest("#ganhuo-card,sup[data-ganhuo]")) continue; var v = nd.nodeValue; for (var i = 0; i < v.length; i++) { if (skip(v[i])) continue; str += v[i]; map.push([nd, i]); } }
       var nz = function (t) { var o = ""; for (var j = 0; j < t.length; j++) if (!skip(t[j])) o += t[j]; return o; };
@@ -1630,11 +1632,12 @@
         var marks = [];
         for (var y = segs.length - 1; y >= 0; y--) {
           var g = segs[y], r = d.createRange(); r.setStart(g.n, g.s); r.setEnd(g.n, g.e);
-          var mm = css(d.createElement("mark"), { background: col + "38", borderBottom: "3px solid " + col, color: "inherit", padding: "0 1px", borderRadius: "2px", cursor: "pointer" });
-          mm.setAttribute("data-ganhuo", String(no));
+          var mm = opt ? css(d.createElement("mark"), { background: "transparent", color: "inherit", padding: "0 1px", borderRadius: "2px" }) : css(d.createElement("mark"), { background: col + "38", borderBottom: "3px solid " + col, color: "inherit", padding: "0 1px", borderRadius: "2px", cursor: "pointer" });
+          mm.setAttribute(opt ? "data-ganhuo-r" : "data-ganhuo", opt ? opt.lab : String(no));
           try { r.surroundContents(mm); marks.unshift(mm); } catch (e) {}
         }
         if (!marks.length) return null;
+        if (opt) { marks[0].setAttribute("data-ganhuo-lab", "1"); return marks; }
         var sup = css(d.createElement("sup"), { display: "inline-block", minWidth: "16px", height: "16px", lineHeight: "16px", borderRadius: "8px", background: col, color: "#fff", fontSize: "11px", fontWeight: "700", textAlign: "center", margin: "0 2px", verticalAlign: "super", fontStyle: "normal" });
         sup.textContent = String(no); sup.setAttribute("data-ganhuo", String(no)); marks[0].parentNode.insertBefore(sup, marks[0]);
         return marks;
@@ -1650,6 +1653,29 @@
       card.append(head, mk("div", { fontSize: "12px", color: "#8590a6" }, "整篇落在"), mk("div", { fontSize: "22px", fontWeight: "700", color: x.col, lineHeight: "1.3" }, x.name), mk("div", { color: "#444", marginBottom: "4px" }, x.say));
       if (x.why && x.why.length) { var wy = mk("div", { margin: "4px 0 6px", padding: "6px 10px", background: "#fafafa", borderRadius: "8px", fontSize: "13px", color: "#333" }); wy.append(mk("div", { fontSize: "12px", color: "#8590a6" }, "为什么在这一格")); x.why.forEach(function (l) { wy.append(mk("div", {}, l)); }); card.append(wy); }
       if (x.verdict) card.append(mk("div", { margin: "2px 0 6px", color: "#646464", fontSize: "13px" }, "收不收藏：" + x.verdict + (x.reason ? "。" + x.reason : "")));
+      var rbox = mk("div", { margin: "4px 0 6px", padding: "8px 10px", border: "1px solid #cfe9e2", background: "#f2fbf8", borderRadius: "8px", fontSize: "13px" });
+      var rbtn = mk("button", { border: "0", background: "#9fb3ad", color: "#fff", borderRadius: "6px", padding: "3px 10px", cursor: "default", fontSize: "13px", fontWeight: "600" }, "只看理由");
+      var rsay = mk("div", { color: "#333", marginTop: "4px", fontSize: "12.5px" }, "正在逐句区分理由、结论和情绪，几秒到半分钟…");
+      var ron = false; rbtn.disabled = true;
+      rbtn.onclick = function () {
+        if (!st.roles) return;
+        ron = !ron;
+        if (ron) {
+          if (!d.getElementById("ganhuo-style")) { var stl = d.createElement("style"); stl.id = "ganhuo-style"; stl.textContent = STYLE; d.head.append(stl); }
+          st.roles.sents.forEach(function (s, i) { find(root, s.t, "", i, { lab: s.r }); });
+          root.setAttribute("data-ganhuo-dim", "1"); root.scrollIntoView({ block: "start", behavior: "smooth" });
+          rbtn.textContent = "恢复原文"; rbtn.style.background = "#8590a6";
+        } else {
+          root.removeAttribute("data-ganhuo-dim"); unwrap("mark[data-ganhuo-r]"); root.normalize(); rbtn.textContent = "只看理由"; rbtn.style.background = "#16b89b";
+        }
+      };
+      st.rolesUI = function (m) {
+        if (m.err) { rbtn.style.display = "none"; rsay.textContent = "“只看理由”暂时用不了：" + m.err; rsay.style.color = "#8590a6"; return; }
+        st.roles = m; rbtn.disabled = false; rbtn.style.background = "#16b89b"; rbtn.style.cursor = "pointer";
+        rsay.textContent = "去掉情绪和口号，只留理由和结论：理由 " + (m.n.理由 || 0) + " 句，结论 " + (m.n.结论 || 0) + " 句，情绪和其他 " + ((m.n.情绪 || 0) + (m.n.其他 || 0)) + " 句变淡。句子类型是 AI 标的，可能有错。";
+      };
+      rbox.append(rbtn, rsay); card.append(rbox);
+      if (st.roles) st.rolesUI(st.roles);
       var found = x.items.map(function (it, i) { return find(root, it.q, it.c, i + 1); });
       var hit = found.filter(Boolean).length, curI = -1;
       var bar = mk("div", { display: "flex", alignItems: "center", justifyContent: "space-between", background: "#f3f6fb", borderRadius: "8px", padding: "6px 10px", margin: "6px 0 4px", fontSize: "13px" });
@@ -1691,7 +1717,7 @@
       var first = found.findIndex(Boolean); if (first >= 0) setTimeout(function () { go(first); }, 300);
     }
     if (W.__ganhuo) W.removeEventListener("message", W.__ganhuo);
-    W.__ganhuo = function (e) { if (e.origin !== O || !e.data || e.data.type !== "ganhuo") return; var st = W.__ganhuoS[e.data.id]; if (!st || (st.w && e.source && e.source !== st.w)) return; show(e.data, st, e.source); };
+    W.__ganhuo = function (e) { if (e.origin !== O || !e.data || (e.data.type !== "ganhuo" && e.data.type !== "ganhuo-roles")) return; var st = W.__ganhuoS[e.data.id]; if (!st || (st.w && e.source && e.source !== st.w)) return; if (e.data.type === "ganhuo-roles") { st.roles = e.data.err ? null : e.data; if (st.rolesUI) st.rolesUI(e.data); return; } st.roles = null; show(e.data, st, e.source); };
     W.addEventListener("message", W.__ganhuo);
   }
   const BM = "(" + bookmarklet.toString().replace(/\n\s*/g, " ") + ")(" + JSON.stringify(location.origin) + ")";
@@ -1714,7 +1740,17 @@
       const nFlag = (r.flags || []).length, nHi = (r.flags || []).filter((f) => f.confidence !== "中").length;
       const why = cell[1] === "不评" ? [] : ["语气" + cell[0] + (r.tone_note ? "：" + r.tone_note : ""), "论证" + cell[1] + "：" + (nFlag ? "标出 " + nFlag + " 条论证问题" + (nHi < nFlag ? "（" + nHi + " 条把握高）" : "") : "没发现明显的论证问题")];
       S.bmWait = from.id || ""; S.bmFrom = from;
-      window.opener.postMessage({ type: "ganhuo", id: from.id || "", name: cell[1] === "不评" ? "玩笑，不评档" : CELLS[key][0], say: cell[1] === "不评" ? "这篇是玩笑或段子，不评论证" : CELLS[key][1], col: MARK_COL[cell[1]] || MARK_COL.一般, why, verdict: VERDICT[r.verdict] ? VERDICT[r.verdict][0] : "", reason: r.verdict_reason || "", items: flags.concat(tone, claims, good).filter((x) => x.q.length >= 4), link: location.href }, new URL(from.u).origin);
+      const to = new URL(from.u).origin, opener = window.opener;
+      opener.postMessage({ type: "ganhuo", id: from.id || "", name: cell[1] === "不评" ? "玩笑，不评档" : CELLS[key][0], say: cell[1] === "不评" ? "这篇是玩笑或段子，不评论证" : CELLS[key][1], col: MARK_COL[cell[1]] || MARK_COL.一般, why, verdict: VERDICT[r.verdict] ? VERDICT[r.verdict][0] : "", reason: r.verdict_reason || "", items: flags.concat(tone, claims, good).filter((x) => x.q.length >= 4), link: location.href }, to);
+      // “只看理由”：标完再逐句分出理由 / 结论 / 情绪 / 其他（服务端走 Claude），分好了单独发过去
+      const rs = sents.map(String), post = (m) => { try { if (!opener.closed) opener.postMessage({ type: "ganhuo-roles", id: from.id || "", ...m }, to); } catch (e) {} };
+      fetch("/api/roles", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sents: rs }) })
+        .then((res) => res.json().then((j) => {
+          if (!res.ok || !Array.isArray(j.roles)) return post({ err: j.error || "分句失败" });
+          const n = {}; j.roles.forEach((x) => { n[x] = (n[x] || 0) + 1; });
+          post({ n, sents: rs.map((t, i) => ({ t: t.slice(0, 300), r: j.roles[i] })).filter((x) => x.r === "理由" || x.r === "结论") });
+        }))
+        .catch(() => post({ err: "网络出错" }));
     } catch (e) {}
   }
   window.addEventListener("message", (e) => {

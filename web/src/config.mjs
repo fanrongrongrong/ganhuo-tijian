@@ -27,7 +27,7 @@ export const cfg = {
   // 经过内网穿透或反向代理时设为 1，才会读 X-Forwarded-For 里的访客 IP
   TRUST_PROXY: env.TRUST_PROXY === "1",
   // 每个 IP 每天的次数
-  LIMITS: { check: num("LIMIT_CHECK", 20), verify: num("LIMIT_VERIFY", 30), retone: num("LIMIT_RETONE", 6), fetch: num("LIMIT_FETCH", 10) },
+  LIMITS: { check: num("LIMIT_CHECK", 20), verify: num("LIMIT_VERIFY", 30), retone: num("LIMIT_RETONE", 6), fetch: num("LIMIT_FETCH", 10), roles: num("LIMIT_ROLES", 30) },
   // 全站每天最多调用多少次模型，防止被刷
   GLOBAL_LIMIT: num("GLOBAL_LIMIT", 300),
   // 全站每天最多抓多少篇知乎内容（同一链接只抓一次，命中缓存不算）
@@ -48,6 +48,11 @@ export const cfg = {
   CHECK_DEADLINE_MS: num("CHECK_DEADLINE_MS", 0),
   // 单次模型调用的超时
   LLM_TIMEOUT_MS: num("LLM_TIMEOUT_MS", 150000),
+  // “只看理由”的逐句分类走 aplink 中转的 Claude（OpenAI 兼容接口）。按顺序试，前一个不可用就换下一个
+  APLINK_KEY: env.APLINK_API_KEY || "",
+  APLINK_BASE: (env.APLINK_BASE || "https://aplink.top").replace(/\/+$/, ""),
+  ROLE_MODELS: String(env.ROLE_MODELS || "claude-opus-5-5,claude-opus-5,claude-sonnet-5").split(",").map((x) => x.trim()).filter(Boolean),
+  ROLES_TIMEOUT_MS: num("ROLES_TIMEOUT_MS", 60000),
   // 给分享链接签名用的密钥。不填则每次启动随机生成（重启后旧的分享链接会显示“无法确认”）
   SHARE_SECRET: env.SHARE_SECRET || ""
 };

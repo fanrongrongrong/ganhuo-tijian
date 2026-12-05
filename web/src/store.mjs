@@ -30,9 +30,9 @@ const today = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0
 let usage = { day: today(), total: 0, fetched: 0, ips: {} };
 function roll() { if (usage.day !== today()) usage = { day: today(), total: 0, fetched: 0, ips: {} }; }
 
-const NAMES = { check: "体检", verify: "自动核对", retone: "换语气再测", fetch: "抓取链接" };
-// 抓取不花模型的钱，不计入全站模型调用上限；其余每次算一次模型调用（换语气算两次）
-const COST = { check: cfg.VOTES, verify: 1, retone: 1 + cfg.VOTES, fetch: 0 };
+const NAMES = { check: "体检", verify: "自动核对", retone: "换语气再测", fetch: "抓取链接", roles: "只看理由" };
+// 抓取不花模型的钱、“只看理由”走另一家（aplink），都不计入全站 DeepSeek 调用上限；其余每次算一次模型调用（换语气算两次）
+const COST = { check: cfg.VOTES, verify: 1, retone: 1 + cfg.VOTES, fetch: 0, roles: 0 };
 
 export function take(ip, kind) {
   roll();

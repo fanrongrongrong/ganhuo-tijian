@@ -14,6 +14,7 @@ import { samples, demoCheck, demoRetone, demoVerify, simulate } from "./src/demo
 import { fallacies, evalData } from "./src/reference.mjs";
 import { facts } from "./src/facts.mjs";
 import { merge } from "./src/consensus.mjs";
+import { labelRoles } from "./src/roles.mjs";
 import { appendFile } from "node:fs/promises";
 
 const PUBLIC = join(ROOT, "public");
@@ -294,6 +295,19 @@ const routes = {
     json(res, 200, { ok: true });
   },
   "GET /api/eval": async (req, res) => json(res, 200, evalData()),
+  // 书签卡片的“只看理由”：给每句标理由 / 结论 / 情绪 / 其他。同一组句子只标一次
+  "POST /api/roles": async (req, res) => {
+    const b = await body(req);
+    const sents = Array.isArray(b.sents) ? b.sents.map((x) => String(x).replace(/\s+/g, " ").trim().slice(0, 400)).slice(0, MAX_SENTS) : [];
+    if (sents.length < 2 || sents.join("").length > MAX_CHARS + 600) throw new ApiError("bad_request", "句子不对", "", 400);
+    const id = sha("roles\n" + sents.join("\n"));
+    const hit = cacheGet(id);
+    if (hit && hit.roles) return json(res, 200, { roles: hit.roles, cached: true });
+    const ip = ipOf(req);
+    take(ip, "roles");
+    try { const r = await labelRoles(sents); cacheSet(id, { roles: r.roles, model: r.model }); json(res, 200, { roles: r.roles }); }
+    catch (e) { refund(ip, "roles"); throw e; }
+  },
   "POST /api/fetch": async (req, res) => {
     const { url } = await body(req);
     const u = parseZhihuUrl(url);
